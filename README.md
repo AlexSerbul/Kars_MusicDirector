@@ -1,16 +1,26 @@
 # Kars · Music Director
 
-**Local GM controls candidate based on 0.1.0 · unpublished**
+**Foundry VTT 14 · 0.1.1**
 
 Music Director writes a shared instrumental score as you play. Each browser plays the same notes from a small bank of original samples. No external music service is needed.
 
-## Local test
+## Install
 
-This checkout contains changes beyond the public installation. Only the connected active GM has controls. Other listeners see a read-only status display. Browsers join a running score on the table clock when the world opens. If browser autoplay is blocked, click anywhere in Foundry to unlock local audio. Foundry’s global mute and playlist volume remain in effect.
+In Foundry Setup, open **Add-on Modules → Install Module**. Paste this address into **Manifest URL** and click **Install**.
+
+```text
+https://raw.githubusercontent.com/AlexSerbul/Kars_MusicDirector/main/module.json
+```
+
+Enable **Kars · Music Director** in the world's **Manage Modules** dialog. Try a test world first. Music Director replaces the native playlist list in the Playlists tab while enabled. It preserves playlist data and the global audio controls. Stop any existing playlist music to avoid overlapping audio. Disabling the module restores the native list.
+
+## Listen together
+
+Only the connected active GM has controls. Other listeners see a read-only status display. Browsers join a running score on the table clock when the world opens. If browser autoplay is blocked, click anywhere in Foundry to unlock local audio. Foundry’s global mute and playlist volume remain in effect.
 
 Start and Stop fade across the table over 3.5 seconds. Start during a fade-out continues the same piece. Quiet eases the arrangement toward a solo over 12 seconds and gradually lowers the level. Press Quiet again to restore the arrangement and volume.
 
-The HUD shows the current musical setting, mood, intensity, tension and parts. These are musical choices. The first build chooses a starting profile for each piece and does not read location or creature data.
+The HUD shows the current musical setting, mood, intensity, tension and parts. These are musical choices. The director chooses a starting profile for each piece and does not read location or creature data.
 
 ## Optional PF2ePlus integration
 
