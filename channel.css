@@ -1,0 +1,31 @@
+.kmd-native { display:none !important }
+.kmd-slot { overflow-y:auto; min-height:0; flex:1; padding:6px }
+.md-card { --mint:#89e2c0; --soft:#aabfc5; --line:#32454f; color:#f0f5f4; background:#111e26; border:1px solid var(--line); border-radius:10px; font:14px/1.45 system-ui,sans-serif; font-variant-numeric:tabular-nums; overflow:hidden; text-shadow:none }
+.md-card * { box-sizing:border-box }
+.md-card [hidden],.md-card :is([data-tone],[data-error]):empty{display:none}
+.md-card header,.md-card .md-between,.md-card dl>div,.md-card .md-controls,.md-card .md-pills{display:flex;align-items:center;justify-content:space-between;gap:7px;flex-wrap:wrap}
+.md-card header{padding:13px 15px;border-bottom:1px solid var(--line)}
+.md-card header strong{font-weight:650; font-size:16px}
+.md-card [data-state]{font-size:12px;color:var(--mint)}
+.md-card .md-now{background:radial-gradient(ellipse at 92% 20%,#23544c,transparent 82%),#162932;padding:19px 15px 13px;border-bottom:1px solid var(--line)}
+.md-card .md-caption{font:650 10px/1.6 system-ui;text-transform:uppercase;letter-spacing:.14em;color:#bbd6cf}
+.md-card .md-title{font:500 28px/1.28 Georgia,serif;margin:3px 0 10px}
+.md-card .md-pills{justify-content:flex-start}
+.md-card .md-pills span{border-radius:20px;background:#254640;color:#b4f4db;border:1px solid #43736b;font-size:12px;padding:2px 10px}
+.md-card .md-rail{height:4px;background:#41545b;border-radius:3px;overflow:hidden;margin:19px 0 6px}
+.md-card [data-bar]{height:100%;background:var(--mint)}
+.md-card .md-between,.md-card small{font-size:12px;color:var(--soft)}
+.md-card [data-next]{color:#f2d59e}
+.md-card dl{margin:8px 15px 13px}
+.md-card dl>div{padding:6px 0;border-bottom:1px solid #293b45}
+.md-card dt{color:var(--soft);font-weight:400}
+.md-card dd{margin:0;font-weight:550}
+.md-card .md-controls{padding:0 14px}
+.md-card button{flex:1;cursor:pointer;border:1px solid #58717d;border-radius:6px;background:#20343e;color:#f0f5f4;font:600 14px/1.35 system-ui;padding:9px;height:auto;margin:0;box-shadow:none}
+.md-card button[data-run]{background:var(--mint);color:#102720;border-color:var(--mint)}
+.md-card button[aria-pressed=true]{background:#f2d59e;color:#321f09}
+.md-card button:hover:enabled{filter:brightness(1.13)}
+.md-card button:disabled{opacity:.5;cursor:default}
+.md-card button:focus-visible{outline:2px solid white;outline-offset:2px}
+.md-card small,.md-card [data-error]{display:block;padding:10px 15px 14px}
+.md-card [data-error]{color:#ffbbb1}

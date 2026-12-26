@@ -1,0 +1,10 @@
+/local-preview.html
+/LOCAL.md
+/tools/
+/tests/
+/panel.mjs
+*.zip
+*.wav
+*.mp3
+*.f32
+__pycache__/
