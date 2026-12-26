@@ -1,30 +1,20 @@
 # Kars · Music Director
 
-**Foundry VTT 14 · 0.1.0 test release**
+**Local GM controls candidate based on 0.1.0 · unpublished**
 
 Music Director writes a shared instrumental score as you play. Each browser plays the same notes from a small bank of original samples. No external music service is needed.
 
-## Install
+## Local test
 
-In Foundry Setup, open **Add-on Modules → Install Module**. Paste this address into **Manifest URL** and click **Install**.
+This checkout contains changes beyond the public installation. Only the connected active GM has controls. Other listeners see a read-only status display. Browsers join a running score on the table clock when the world opens. If browser autoplay is blocked, click anywhere in Foundry to unlock local audio. Foundry’s global mute and playlist volume remain in effect.
 
-```text
-https://raw.githubusercontent.com/AlexSerbul/Kars_MusicDirector/main/module.json
-```
-
-Enable **Kars · Music Director** in the world's **Manage Modules** dialog. Try a test world first. Music Director replaces the native playlist list in the Playlists tab while enabled. It preserves playlist data and the global audio controls. Stop any existing playlist music to avoid overlapping audio. Disabling the module restores the native list.
-
-## Listen together
-
-1. The active GM opens **Playlists** and presses **Start**. Each listener presses **Start** once to enable local audio. After a reload, press Start to rejoin at the current position.
-2. The GM's **Quiet** gradually thins the ensemble to a simpler solo. Press it again to rebuild the arrangement. Allow about 12 seconds plus the next downbeat.
-3. **Start** and **Stop** fade over 3.5 seconds. Start during a fade-out continues the same piece. Wait until the fade finishes for a new theme. A player's buttons affect only that listener.
+Start and Stop fade across the table over 3.5 seconds. Start during a fade-out continues the same piece. Quiet eases the arrangement toward a solo over 12 seconds and gradually lowers the level. Press Quiet again to restore the arrangement and volume.
 
 The HUD shows the current musical setting, mood, intensity, tension and parts. These are musical choices. The first build chooses a starting profile for each piece and does not read location or creature data.
 
 ## Optional PF2ePlus integration
 
-Standalone play works without PF2ePlus. With [Kars PF2ePlus](https://github.com/AlexSerbul/Kars_PF2ePlus) 0.1.10, eligible public rolls add accents. Three in 12 seconds can build suspense. Automatic combat transitions and blind-roll responses require a compatible extended event API. They are unavailable in PF2ePlus 0.1.10.
+Standalone play works without PF2ePlus. With [Kars PF2ePlus](https://github.com/AlexSerbul/Kars_PF2ePlus) 0.1.10, eligible public rolls add accents. Three in 12 seconds can build suspense. Automatic combat transitions and blind-roll responses require PF2ePlus 0.1.11 or a compatible extended event API.
 
 When the extension is present, blind rolls can influence the strength of a later public accent for 30 seconds. They do not trigger an immediate shared update. Musical changes can indirectly suggest activity. The shared setting contains playback parameters, with no roll results or participant identities.
 

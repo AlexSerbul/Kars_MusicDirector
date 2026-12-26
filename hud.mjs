@@ -34,6 +34,8 @@ export function hud(root,session) {
   </section>`
   const q=k=>root.querySelector('[data-'+k+']')
   const put=(k,value)=>{const e=q(k);if(e.textContent!==value)e.textContent=value}
+  const controls=root.querySelector('.md-controls')
+  const run=q('run'), quietButton=q('quiet')
   let busy=false
   function update(){
     const p=player.status(), d=conductor.check(), gm=canControl()
@@ -41,7 +43,7 @@ export function hud(root,session) {
     const music=p.music
     const profile=profiles.get(s.file)
     const [track,mood,tone,energy,tension]=profile || [running?'Table music':'Standing by','—','',0,0]
-    const quiet=gm?p.quiet:player.localQuiet()
+    const quiet=p.quiet
     const up=p.layer>.46
     put('track',music?.title??track)
     put('state',!p.enabled && !running?'Stopped':p.label)
@@ -66,17 +68,17 @@ export function hud(root,session) {
     q('bar').style.width=(music?Math.max(0,Math.min(100,(clock()-music.start)/music.beat*25)):p.duration?100*p.seconds/p.duration:0)+'%'
     put('next',music?music.parts+(music.parts===1?' part':' parts')+(p.quiet?' · Quiet':''):s.next ? profiles.get(s.next)[0]+' in '+p.remaining+'s' :
       p.quiet?'Table quiet':profile?'2 layers':'')
-    const stop=p.enabled && (gm?running:true)
-    put('run',stop?'Stop':'Start')
-    q('run').disabled=busy
-    q('quiet').disabled=busy || (gm && (!running || s.v===1))
-    q('quiet').setAttribute('aria-pressed',String(quiet))
-    put('hint',d.message || (gm?
-      (p.enabled?'Table controls · Quiet eases toward a solo over 12 seconds.':'Start enables audio for this browser and the table.') :
-      'Local controls · Quiet eases toward a solo over 12 seconds.'))
+    if(gm && !controls.parentElement)root.querySelector('[data-hint]').before(controls)
+    if(!gm && controls.parentElement)controls.remove()
+    run.textContent=running?'Stop':'Start'
+    run.disabled=!gm||busy
+    quietButton.disabled=!gm||busy||!running||s.v===1
+    quietButton.setAttribute('aria-pressed',String(!!quiet))
+    put('hint',running&&!p.enabled?'Click anywhere in Foundry to unlock browser audio.':
+      gm?(d.message || 'Table controls · Quiet eases toward a solo over 12 seconds.'):'Playback follows the active GM.')
   }
   const act=fn=>async()=>{
-    if (busy) return
+    if (busy || !canControl()) return
     busy=true
     put('error','')
     update()
@@ -84,18 +86,16 @@ export function hud(root,session) {
     catch { put('error','Could not change playback. Check the connection and try again.') }
     finally {busy=false;update()}
   }
-  q('run').onclick=act(async()=>{
-    const p=player.status(), gm=canControl()
-    const running=!p.state.paused
-    if(p.enabled && gm && running) return session.publish('stop')
-    if(p.enabled && !gm) return player.disable()
-    if (p.muted) {player.preferences(p.volume,false);session.save(p.volume,false)}
+  run.onclick=act(async()=>{
+    const p=player.status()
+    if(!p.state.paused)return session.publish('stop')
+    if(p.muted){player.preferences(p.volume,false);session.save(p.volume,false)}
     await player.enable()
+    if(!canControl())return
     player.retry(false)
-    if(gm && canControl() && (!running || !conductor.check().active))
-      await conductor.start(running && [2,3].includes(p.state.v))
+    await conductor.start()
   })
-  q('quiet').onclick=act(()=>canControl() ? session.publish('quiet') : player.setQuiet(!player.localQuiet()))
+  quietButton.onclick=act(()=>session.publish('quiet'))
   update()
   const timer=setInterval(()=>root.isConnected?update():clearInterval(timer),250)
   return ()=>clearInterval(timer)

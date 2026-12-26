@@ -1,5 +1,5 @@
 import {sampleState} from './instruments.mjs'
-import {musicValid,musicInfo,quietArc} from './composer.mjs'
+import {musicValid,musicInfo,quietArc,quietDepth} from './composer.mjs'
 import {musicScheduler} from './ensemble.mjs'
 import {pair, library} from './library.mjs'
 import {current, scoreValid} from './score.mjs'
@@ -83,6 +83,7 @@ function ramp(param, target, at, duration) {
 }
 
 export function channel({clock, read, createContext = () => new AudioContext(), volume = 0.7, muted = false, preload = true}) {
+  let dynamics, lastArc
   let ensemble, scoreAt, musicStats, calibrate, finishFade, fading=0, localEnd=0, entering=0
   let state=empty, ctx, master, gate, live, staged, audition
   let corrections=0, skew=null, planned=-1, stageTime=0, auditionId=0
@@ -131,7 +132,10 @@ export function channel({clock, read, createContext = () => new AudioContext(), 
       ctx=createContext()
       master=ctx.createGain()
       gate=ctx.createGain()
-      gate.connect(master)
+      dynamics=ctx.createGain()
+      lastArc=undefined
+      gate.connect(dynamics)
+      dynamics.connect(master)
       master.connect(ctx.destination)
       master.gain.value=levelLocal()
       gate.gain.value=0
@@ -249,6 +253,22 @@ export function channel({clock, read, createContext = () => new AudioContext(), 
     if (!Number.isFinite(now)) return
     const s=current(state,now)
     const audioNow=outputTime(ctx)
+    const arc=s.v===3 ? s.hush : undefined
+    const key=arc?.join('/') ?? (s.v===3 && s.quiet?'quiet':'normal')
+    if(lastArc!==key){
+      const t=ctx.currentTime, gain=dynamics.gain
+      const depth=arc?quietDepth(arc,now):Number(key==='quiet')
+      gain.cancelScheduledValues(t)
+      gain.setValueAtTime(1-.48*depth,t)
+      if(arc){
+        const end=arc[0]+12000*Math.abs(arc[2]-arc[1])
+        for(let i=1;i<=48&&end>now;i++){
+          const ms=(end-now)*i/48
+          gain.linearRampToValueAtTime(1-.48*quietDepth(arc,now+ms),t+ms/1000)
+        }
+      }
+      lastArc=key
+    }
     if(s.v===3) {
       const end=localEnd && s.paused?Math.min(localEnd,s.stopAt):localEnd||s.stopAt||0
       if(end && now>=end){

@@ -20,7 +20,7 @@ export function connect(g, readAudio=read) {
   void prepareSamples()
   const clock = () => g.time.serverTime
   const connected = () => g.socket?.connected === true
-  const canControl = () => !!g.user?.isActiveGM && connected()
+  const canControl = () => g.user?.isActiveGM===true && g.user.isGM!==false && connected()
   const player = channel({clock, read:readAudio, volume:g.settings.get(id,'volume'), muted:g.settings.get(id,'muted')})
   let uncertain = false, pending = Promise.resolve()
   function enqueue(task) {
@@ -28,9 +28,16 @@ export function connect(g, readAudio=read) {
     pending=result.catch(()=>{})
     return result
   }
+  // A blocked AudioContext needs a trusted gesture on this browser. Gestures
+  // unlock sound only, never request a table command or change the anchor.
+  function follow() {
+    if(typeof AudioContext==='undefined')return
+    const p=player.status()
+    if(!p.enabled && !p.state.paused)void player.enable().catch(()=>{})
+  }
   function receive(value) {
     if (!valid(value)) { uncertain = true; return }
-    player.accept(value)
+    if(player.accept(value))follow()
   }
   receive(g.settings.get(id,key))
   async function refresh() {
@@ -84,12 +91,13 @@ export function connect(g, readAudio=read) {
     await enqueue(()=>send(command(state(),action,value,clock())))
   }
   const save = (gain, muted) => {
+    if(!canControl())throw Error()
     void g.settings.set(id,'volume',gain)
     void g.settings.set(id,'muted',muted)
   }
   const connection = () => !connected() ? 'Offline · local playback' :
     uncertain ? 'Snapshot unverified' : 'Table clock'
-  return {clock,rearm,player, receive, canControl, refresh, publish, save, connection,conductor}
+  return {clock,follow,rearm,player, receive, canControl, refresh, publish, save, connection,conductor}
 }
 
 if (typeof Hooks !== 'undefined') Hooks.once('init', () => {
@@ -111,10 +119,13 @@ if (typeof Hooks !== 'undefined') Hooks.once('ready', () => {
     session.player.retry(false)
     session.rearm()
   })
+  for(const name of ['pointerdown','keydown','touchend','click']){
+    window.addEventListener(name,event=>{if(event.isTrusted)session.follow()},{capture:true,passive:true})
+  }
   window.addEventListener('pageshow', wake)
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake() })
   game.socket?.on('disconnect', session.conductor.manual)
   setInterval(()=>{ volume(); session.conductor.check(); session.player.tick() }, 1000)
   setInterval(session.refresh, 60000)
-  if (!session.player.status().state.paused) ui.notifications.info('Press Start in Playlists to join the music.')
+  session.follow()
 })
