@@ -1,8 +1,8 @@
 # Kars · Music Director
 
-**Foundry VTT 14 · 0.1.1**
+**Foundry VTT 14 · 0.1.2**
 
-Music Director writes a shared instrumental score as you play. Each browser plays the same notes from a small bank of original samples. No external music service is needed.
+Music Director writes a shared instrumental score as you play. Each browser plays the same notes from a [shared instrument bank](SAMPLES.md). No external music service is needed.
 
 ## Install
 
@@ -20,7 +20,15 @@ Only the connected active GM has controls. Other listeners see a read-only statu
 
 Start and Stop fade across the table over 3.5 seconds. Start during a fade-out continues the same piece. Quiet eases the arrangement toward a solo over 12 seconds and gradually lowers the level. Press Quiet again to restore the arrangement and volume.
 
-The HUD shows the current musical setting, mood, intensity, tension and parts. These are musical choices. The director chooses a starting profile for each piece and does not read location or creature data.
+## Choose a theme
+
+In **Playlists → Music Director**, the active GM can select **Location** and **Mood** independently, before pressing Start or during playback. These choices are shared musical descriptions visible to listeners. Pick a location that is safe to reveal.
+
+- **Location** selects the instruments and musical setting. Choose Riverside, Moonwood, High pass, Dance hall, Old chapel, Caravan road, Sunken halls, Winter court or Harbor. Auto uses the piece’s original setting. The module does not inspect scene or creature data.
+- **Mood** sets the arrangement. Choose Calm, Celebration, Sorrow, Wonder, Unease, Danger or Fierce. A chosen mood stays in effect during combat. Public accents continue. Select Auto to return to the latest automatic state.
+- The selectors show the pending choice. The arrangement display reflects the current bar. Changes enter on a shared downbeat with gradual tempo changes. They preserve Quiet and the table clock. Manual selections persist across Stop, Start and reloads until you return each selector to Auto.
+
+Update all clients together and reload the world before testing. The expanded sample bank downloads once per fresh browser cache. Existing published scores may sound different after the update.
 
 ## Optional PF2ePlus integration
 

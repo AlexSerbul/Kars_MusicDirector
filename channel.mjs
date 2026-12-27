@@ -398,7 +398,7 @@ export function channel({clock, read, createContext = () => new AudioContext(), 
   function accept(s) {
     if (!valid(s) || s.seq<=state.seq) return false
     const switched=(s.v===3)!==(state.v===3)
-    state=s.v===3 ? Object.freeze({...s,...(s.hush?{hush:Object.freeze([...s.hush])}:{}),marks:Object.freeze(s.marks.map(r=>Object.freeze([...r]))),
+    state=s.v===3 ? Object.freeze({...s,...(s.themes?{themes:Object.freeze(s.themes.map(r=>Object.freeze([...r])))}:{}),...(s.hush?{hush:Object.freeze([...s.hush])}:{}),marks:Object.freeze(s.marks.map(r=>Object.freeze([...r]))),
       grid:Object.freeze(s.grid.map(r=>Object.freeze([...r])))}) : Object.freeze({...s})
     if(switched)preferences(volume,muted)
     if (audition) stopPreview()

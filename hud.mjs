@@ -1,3 +1,4 @@
+import {locations,moodNames,selectedThemes} from './composer.mjs'
 import {library} from './library.mjs'
 import {current} from './score.mjs'
 
@@ -20,6 +21,11 @@ export function hud(root,session) {
       <div class="md-rail"><div data-bar></div></div>
       <div class="md-between"><span data-clock></span><span data-next></span></div>
     </div>
+    <div class="md-themes">
+      <label>Location<select data-location></select></label>
+      <label>Mood<select data-theme></select></label>
+      <span data-choice aria-live="polite"></span>
+    </div>
     <dl>
       ${row('Setting','scene')}${row('Lead','lead')}
       ${row('Intensity','energy')}${row('Tension','tension')}
@@ -36,6 +42,11 @@ export function hud(root,session) {
   const put=(k,value)=>{const e=q(k);if(e.textContent!==value)e.textContent=value}
   const controls=root.querySelector('.md-controls')
   const run=q('run'), quietButton=q('quiet')
+  const choices=root.querySelector('.md-themes'), location=q('location'), moodSelect=q('theme')
+  const note=q('choice')
+  for(const [field,labels] of [[location,locations],[moodSelect,moodNames]]){
+    labels.forEach((label,i)=>field.add(new Option(label,String(i))))
+  }
   let busy=false
   function update(){
     const p=player.status(), d=conductor.check(), gm=canControl()
@@ -51,7 +62,7 @@ export function hud(root,session) {
     put('tone',music?.tone??(running ? tone : ''))
     put('energy',music?music.intensity+' / 5':energy?Math.min(5,energy+(up?1:0))+' / 5':'—')
     put('tension',music?music.tension+' / 5':tension?tension+' / 5':'—')
-    put('rhythm',music?music.bpm+' BPM · '+music.chord:profile?(up?'Accented':'Resting')+' · '+Math.round(p.layer*100)+'%':'—')
+    put('rhythm',music?music.bpm+' BPM · '+music.chord+' · '+music.mode:profile?(up?'Accented':'Resting')+' · '+Math.round(p.layer*100)+'%':'—')
     put('input',gm ? d.active ? (d.extended?'Rolls + combat':'Public rolls') :
       d.available?'PF2ePlus ready':'Standalone' : 'Table mix')
     q('private').parentElement.hidden=!gm || !d.blind
@@ -61,13 +72,28 @@ export function hud(root,session) {
     q('rhythm').previousElementSibling.textContent=music?'Tempo & chord':'Rhythm layer'
     q('cache').previousElementSibling.textContent=music?'Instruments':'Combat audio'
     put('scene',music?.env??'')
-    put('lead',music?music.lead[0].toUpperCase()+music.lead.slice(1)+' · motif '+(music.motif+1):'')
+    put('lead',music?(music.lead[0].toUpperCase()+music.lead.slice(1)).replace(/([a-z])([A-Z])/g,'$1 $2')+' · motif '+(music.motif+1):'')
     put('cache',p.warm)
     put('sync',p.skew===null || session.connection()!=='Table clock'?session.connection():Math.round(p.skew*1000)+' ms drift')
     put('clock',music?'Bar '+(music.n+1)+' · '+timestampHud(p.seconds):p.duration?timestampHud(p.seconds)+' / '+timestampHud(p.duration):'–:––')
     q('bar').style.width=(music?Math.max(0,Math.min(100,(clock()-music.start)/music.beat*25)):p.duration?100*p.seconds/p.duration:0)+'%'
     put('next',music?music.parts+(music.parts===1?' part':' parts')+(p.quiet?' · Quiet':''):s.next ? profiles.get(s.next)[0]+' in '+p.remaining+'s' :
       p.quiet?'Table quiet':profile?'2 layers':'')
+    if(!gm && choices.parentElement)choices.remove()
+    if(gm && !choices.parentElement)root.querySelector('dl').before(choices)
+    if(gm){
+      const [cut,place,m]=selectedThemes(s)
+      const legacy=running&&s.v!==3
+      location.disabled=moodSelect.disabled=busy||legacy
+      if(!busy){
+        if(location.value!==String(place))location.value=String(place)
+        if(moodSelect.value!==String(m))moodSelect.value=String(m)
+      }
+      const hint=legacy?'Stop playback to select themes.':
+        running&&music&&music.n<cut?'Changes on bar '+(cut+1):
+        m?'Mood held · Select Auto to follow events.':'Auto follows the score and public events.'
+      if(note.textContent!==hint)note.textContent=hint
+    }
     if(gm && !controls.parentElement)root.querySelector('[data-hint]').before(controls)
     if(!gm && controls.parentElement)controls.remove()
     run.textContent=running?'Stop':'Start'
@@ -86,6 +112,8 @@ export function hud(root,session) {
     catch { put('error','Could not change playback. Check the connection and try again.') }
     finally {busy=false;update()}
   }
+  location.onchange=act(()=>session.choose('location',Number(location.value)))
+  moodSelect.onchange=act(()=>session.choose('mood',Number(moodSelect.value)))
   run.onclick=act(async()=>{
     const p=player.status()
     if(!p.state.paused)return session.publish('stop')

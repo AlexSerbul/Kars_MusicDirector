@@ -1,3 +1,4 @@
+import {selectThemes,selectedThemes} from './composer.mjs'
 import {prepareSamples} from './instruments.mjs'
 import {channel, command, empty, maxBytes, valid, validFile} from './channel.mjs'
 import {director} from './score.mjs'
@@ -69,17 +70,20 @@ export function connect(g, readAudio=read) {
     if (player.status().state.seq !== next.seq) throw Error()
   }
   const state=()=>player.status().state
-  const conductor=director({game:g,clock,canControl,state,send:plan=>enqueue(()=>{
-    // A Quiet command may have completed while this plan was waiting.
+  const conductor=director({game:g,clock,canControl,state,send:(plan,rebuild)=>enqueue(()=>{
+    // Rebase cue changes on a selection or Quiet that completed in flight.
     const before=state()
-    if(before.seq+1===plan.seq) return send(plan)
-    if(before.paused || !conductor.check().active) return
-    const merged={...plan,seq:before.seq+1}
-    if(before.hush)merged.hush=before.hush
-    if(before.quiet) merged.quiet=true
-    else delete merged.quiet
-    return send(merged)
+    if(before.seq+1===plan.seq)return send(plan)
+    if(before.paused || !conductor.check().active)return
+    return send(rebuild(before))
   })})
+  function choose(axis,value){
+    return enqueue(()=>{
+      if(!canControl() || !['location','mood'].includes(axis))throw Error()
+      const s=state(), [,place,mood]=selectedThemes(s)
+      return send(selectThemes(s,axis==='location'?value:place,axis==='mood'?value:mood,clock()))
+    })
+  }
   function rearm(){
     if(canControl() && [2,3].includes(state().v) && !state().paused && !conductor.check().active)
       void conductor.start(true).catch(()=>{})
@@ -97,7 +101,7 @@ export function connect(g, readAudio=read) {
   }
   const connection = () => !connected() ? 'Offline · local playback' :
     uncertain ? 'Snapshot unverified' : 'Table clock'
-  return {clock,follow,rearm,player, receive, canControl, refresh, publish, save, connection,conductor}
+  return {clock,follow,rearm,choose,player, receive, canControl, refresh, publish, save, connection,conductor}
 }
 
 if (typeof Hooks !== 'undefined') Hooks.once('init', () => {

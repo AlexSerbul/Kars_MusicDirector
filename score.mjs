@@ -62,14 +62,15 @@ export function director({game, clock, canControl, state, send, legacy=false, se
   async function write(style,power,force=false) {
     if (!canControl()) throw Error()
     const start=performance.now()
-    const before=state()
-    const plan=force&&!legacy ? beginMusic(before,clock(),seed) :
-      before.v===3 ? shapeMusic(before,clock(),style,power,rolls.length>=4) :
+    const fast=rolls.length>=4
+    const build=before=>force&&!legacy ? beginMusic(before,clock(),seed) :
+      before.v===3 ? shapeMusic(before,clock(),style,power,fast) :
       arrange(before,legacyFiles[style],power,clock(),force)
+    const plan=build(state())
     lastMs=performance.now()-start
     last=clock()
     sending=true
-    try { await send(plan) } finally { sending=false }
+    try { await send(plan,build) } finally { sending=false }
   }
   function react(token,kind) {
     if (token!==generation || !check().active) return

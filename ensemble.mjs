@@ -139,7 +139,18 @@ function hall(ctx) {
   reverb.buffer=impulse
   return reverb
 }
-const attacks={strings:.18,pipe:.058,horn:.084,harp:.006,lute:.004,chime:.008,bow:.042,drum:.002,rim:.002}
+const fallbackVoice={
+  brassHit:'horn',tubaHit:'horn',violinHit:'bow',deepDrum:'drum',stickDrum:'drum',
+  snare:'drum',crash:'rim',
+  mutedHorn:'horn',tremolo:'strings',tuba:'horn',recorder:'pipe',bassRecorder:'pipe',psaltery:'harp',strumstick:'lute',
+  bassoon:'horn',clarinet:'pipe',oboe:'pipe',flute:'pipe',trumpet:'horn',trombone:'horn',
+  contrabass:'strings',pizz:'lute',timpani:'drum',fiddle:"strings",cello:"bow",organ:"strings",reed:"pipe",oud:"lute",spinet:"harp"}
+const attacks={
+  brassHit:.006,tubaHit:.006,violinHit:.005,deepDrum:.003,stickDrum:.003,
+  snare:.002,crash:.004,
+  mutedHorn:.084,tremolo:.085,tuba:.104,recorder:.062,bassRecorder:.074,psaltery:.005,strumstick:.005,
+  bassoon:.093,clarinet:.076,oboe:.075,flute:.09,trumpet:.052,trombone:.095,
+  contrabass:.16,pizz:.008,timpani:.006,fiddle:.076,cello:.145,organ:.20,reed:.071,oud:.005,spinet:.004,strings:.18,pipe:.058,horn:.084,harp:.006,lute:.004,chime:.008,bow:.042,drum:.002,rim:.002}
 export function orchestra(ctx,destination,asyncSamples=false) {
   const bank=new Map(),pending=new Map()
   let worker,disposed=false
@@ -159,7 +170,13 @@ export function orchestra(ctx,destination,asyncSamples=false) {
   }
   let waiting=sampleState()!=='Samples' && asyncSamples
   const backlog=[]
-  if(waiting)prepareSamples().then(result=>{
+  // If a cold download is slow, synthesize on the same clock. Let the
+  // original request finish so subsequent notes can use the recording.
+  let timer
+  if(waiting)Promise.race([prepareSamples(),new Promise(done=>{
+    timer=setTimeout(()=>done(null),850)
+  })]).then(result=>{
+    clearTimeout(timer)
     if(disposed)return
     if(!result && typeof Worker!=='undefined'){
       try{worker=voiceWorker(ready,fallback)}catch{fallback()}
@@ -174,6 +191,7 @@ export function orchestra(ctx,destination,asyncSamples=false) {
   send.connect(room)
   room.connect(destination)
   function sample(voice,midi){
+    voice=fallbackVoice[voice]??voice
     const fixed=reference[voice]
     const root=voice==='drum'||voice==='rim'?fixed:fixed+Math.round((midi-fixed)/10)*10
     const k=voice+root
@@ -198,17 +216,18 @@ export function orchestra(ctx,destination,asyncSamples=false) {
     }
     const when=Math.max(earliest,start)
     const late=when-start
-    const pluck=['harp','lute','chime'].includes(voice)
+    const pluck=['harp','lute','chime','oud','spinet','psaltery','strumstick'].includes(voice)
     const loop=clip?.to>0
     const length=loop?ms/1000:Math.min(ms/1000,buffer.duration/speed-.01)
     if(late>=length-.025)return
     const src=ctx.createBufferSource(),env=ctx.createGain(),pan=ctx.createStereoPanner()
-    const attack=Math.min(length*.31,clip?(pluck ? .004:attacks[voice]*.48):attacks[voice])
-    const release=Math.min(length*.43,['harp','lute','chime','strings'].includes(voice) ? .38:.19)
+    const shortWind=clip&&!loop&&['horn','trumpet','clarinet'].includes(voice)
+    const attack=Math.min(length*.31,clip?(pluck||shortWind ? .004:attacks[voice]*.48):attacks[voice])
+    const release=shortWind?Math.min(.065,length*.28):Math.min(length*.43,(pluck||['strings','fiddle','cello','organ','contrabass','pizz','timpani'].includes(voice)) ? .38:.19)
     const hold=length-release
     const peak=gain*.87*(clip?.gain??1)
     const param=env.gain
-    const fade=t=>clip&&pluck?Math.exp(-Math.max(0,t-.13)*2.7):1
+    const fade=t=>clip&&loop&&pluck?Math.exp(-Math.max(0,t-.13)*2.7):1
     const level=t=>peak*Math.min(1,t/attack,(length-t)/release)*fade(t)
     param.setValueAtTime(0,when)
     if(late>.001)param.linearRampToValueAtTime(level(late+.018),when+.018)
@@ -239,6 +258,7 @@ export function orchestra(ctx,destination,asyncSamples=false) {
   }
   return {note,dispose(){
     disposed=true
+    clearTimeout(timer)
     worker?.terminate()
     pending.clear()
     bank.clear()

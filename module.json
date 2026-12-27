@@ -1,8 +1,8 @@
 {
   "id": "kars-music-director",
   "title": "Kars · Music Director",
-  "description": "A synchronized procedural score for Foundry VTT. Start, stop or quiet the ensemble from Playlists. Optional PF2ePlus events influence the music.",
-  "version": "0.1.1",
+  "description": "A synchronized procedural score for Foundry VTT. Set location and mood, start, stop or quiet the ensemble from Playlists. Optional PF2ePlus events influence the music.",
+  "version": "0.1.2",
   "authors": [
     {
       "name": "AlexSerbul",
@@ -22,6 +22,6 @@
   ],
   "url": "https://github.com/AlexSerbul/Kars_MusicDirector",
   "manifest": "https://raw.githubusercontent.com/AlexSerbul/Kars_MusicDirector/main/module.json",
-  "download": "https://github.com/AlexSerbul/Kars_MusicDirector/releases/download/v0.1.1/kars-music-director.zip",
+  "download": "https://github.com/AlexSerbul/Kars_MusicDirector/releases/download/v0.1.2/kars-music-director.zip",
   "bugs": "https://github.com/AlexSerbul/Kars_MusicDirector/issues"
 }
