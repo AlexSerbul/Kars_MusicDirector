@@ -25,10 +25,17 @@ const scenes=[
 // arrangement without changing the scale or adding a field to the timeline.
 const harbor=scene('Harbor','Longing',640,'Major','clarinet','cello','pizz','cello','cello','horn','sway',[0,4,5,3,0,1,4,0])
 const chamber={...scenes[7],beat:760,lead:'fiddle',answer:'cello'}
-const palette=s=>s.seed%16===8 ? harbor : s.seed%8===7 && (s.seed&128) ? chamber:scenes[s.seed%scenes.length]
+// Explicit locations use a compatible phrase planner without changing old seed choices.
+const tavern=scene('Tavern','Festivity',480,'Mixolydian','pipe','fiddle','lute','pizz','clarinet','horn','reel',[0,6,3,0,3,0,6,0])
+const market=scene('Market','Bustle',580,'Major','oboe','clarinet','spinet','pizz','reed','horn','lilt',[0,3,1,4,5,3,4,0])
+const wilderness=scene('Wilderness','Distance',640,'Dorian','horn','flute','harp','cello','bassoon','trumpet','march',[0,0,6,3,0,3,6,0])
+const dungeon=scene('Dungeon','Unease',696,'Phrygian','bassoon','cello','tremolo','contrabass','bassoon','trombone','drone',[0,1,0,5,3,1,0,0])
+const extraPlaces=[tavern,market,wilderness,dungeon]
+const palette=s=>s.field?.scene??seedScene(s)
+const seedScene=s=>s.seed%16===8 ? harbor : s.seed%8===7 && (s.seed&128) ? chamber:scenes[s.seed%scenes.length]
 // Public musical choices only. Zero restores the original seed or event
 // stream. Each row takes effect at a shared bar, including on a late join.
-export const locations=Object.freeze(['Auto',...scenes.map(x=>x.name),harbor.name])
+export const locations=Object.freeze(['Auto',...scenes.map(x=>x.name),harbor.name,...extraPlaces.map(x=>x.name)])
 const moods=[
   {name:'Auto'},
   {name:'Calm',style:0,mode:'Major',beat:696,roots:[0,3,0,5,3,0,4,0]},
@@ -43,7 +50,7 @@ export const moodNames=Object.freeze(moods.map(m=>m.name))
 export const selectedThemes=s=>s.themes?.at(-1)??[0,0,0]
 export const activities=Object.freeze(['Auto','Exploration','Social','Stealth','Chase','Combat','Ceremony'])
 const homeAxes=[[5,16,2,3],[3,17,2,5],[8,12,5,6],[16,18,2,4],[3,8,3,6],
-  [10,12,5,6],[4,6,9,12],[7,9,5,10],[6,9,2,4]]
+  [10,12,5,6],[4,6,9,12],[7,9,5,10],[6,9,2,4],[15,18,2,4],[11,15,3,5],[7,11,6,8],[4,6,11,14]]
 const presets=[null,[3,16,1,2],[17,19,1,3],[4,5,2,5],[5,17,2,6],[6,7,9,14],[15,9,12,14],[20,6,19,18]]
 const beatByEnergy=[760,740,720,696,680,660,640,620,600,580,560,540,520,505,490,480,465,450,435,416]
 const names=[['Grief','Despair','Desperation'],['Sadness','Unease','Aggression'],
@@ -57,8 +64,10 @@ const choice=s=>selectedThemes(s).slice(3)
 const defaultAxes=[0,0,0,0,0,0]
 function resolveMood(s,row,event,fast=false,lift=10){
   const [,place,preset,x,y,danger,tension,activity,off]=row
-  const seed=place?((s.seed&~15)|(place-1))>>>0:(s.seed??0)
-  const scene=palette({seed}), index=scene===harbor?8:seed%8
+  const extra=extraPlaces[place-10]
+  const family=extra?[3,0,2,6][place-10]:place-1
+  const seed=place?((s.seed&~15)|family)>>>0:(s.seed??0)
+  const scene=extra??seedScene({seed}), index=extra?place-1:scene===harbor?8:seed%8
   const base=homeAxes[index].slice()
   const old=presets[preset]||base
   // Convert pre-vector snapshots relative to their original setting.
@@ -97,7 +106,11 @@ function offsetAt(s,time,initial){
   return t===1?dest:start.map((v,i)=>v+(dest[i]-v)*u)
 }
 function project(f,s,time,settled=false){
-  const automatic=f.live.slice()
+  // Temporary musical accents decay on the same clock for all listeners.
+  const accent=!settled&&!f.off&&s.swells?.findLast(r=>r[0]<=time)
+  const amount=accent?Math.max(0,Math.min(1,(accent[0]+8500-time)/5500)):0
+  const automatic=f.live.map((v,i)=>amount?limitAxis(v+Math.round(accent[i+1]*amount)):v)
+  if(amount)f.edited=true
   const offset=offsetOf(s,f)
   const applied=settled?offset:offsetAt(s,time,f.legacy)
   const position=automatic.map((v,i)=>limitAxis(v+applied[i]))
@@ -128,7 +141,11 @@ export function moodState(s,now,editing=false){
   return {...project(resolveMood(s,row,event,s.autoFast,lift),s,now,!playing),row,n}
 }
 function themed(s,n,event,fast=s.autoFast,lift,planning=false){
-  if(!s.themes&&!s.vectors)return s
+  if(!s.themes&&!s.vectors){
+    if(planning||!s.swells)return s
+    const time=anchor(s,n).start
+    if(!s.swells.some(([at])=>at<=time&&at+8500>time))return s
+  }
   const row=s.themes?latest(s.themes,n):[0,0,0]
   const mark=event===undefined?latest(s.marks,anchor(s,n).start):null
   const f=project(resolveMood(s,row,event??mark[1],fast,lift??mark?.[3]),s,
@@ -254,9 +271,11 @@ function tempoPath(from,to){
   return [...path,to]
 }
 export function musicValid(s) {
-  if(s?.v!==3 || Object.keys(s).length!==6+Number(s.vectors!==undefined)+Number(s.autoFast===true)+Number(s.themes!==undefined)+Number(s.quiet===true)+Number(s.hush!==undefined)+2*Number(s.paused===true) || !whole(s.seq) ||
+  if(s?.v!==3 || Object.keys(s).length!==6+Number(s.swells!==undefined)+Number(s.vectors!==undefined)+Number(s.autoFast===true)+Number(s.themes!==undefined)+Number(s.quiet===true)+Number(s.hush!==undefined)+2*Number(s.paused===true) || !whole(s.seq) ||
     !whole(s.at) || !whole(s.seed,0xffffffff)) return false
   if(s.paused===true && !whole(s.stopAt))return false
+  if(s.swells!==undefined&&!ordered(s.swells,24,r=>r[0]>=s.at&&r.length===5&&
+    r.slice(1).every(x=>Number.isInteger(x)&&Math.abs(x)<=8)))return false
   if(s.vectors!==undefined&&!ordered(s.vectors,32,r=>r.length===9 &&
     r.slice(1).every(vectorOk)&&r.slice(5).every(Number.isInteger)))return false
   if(s.autoFast!==undefined && (s.autoFast!==true||!s.themes))return false
@@ -298,6 +317,15 @@ export function beginMusic(old,now,seed=old.v===3&&old.paused&&old.stopAt===0?ol
 function trimRows(rows,column,before) {
   const i=rows.findLastIndex(x=>x[column]<=before)
   return rows.slice(Math.max(0,i))
+}
+// A short accent never resets the phrase, tempo grid or combat clock.
+export function swellMusic(s,now,delta,paired=false){
+  const at=paired?Math.max(s.at,s.marks.at(-1)[0]):Math.max(s.at,Math.round(now+500))
+  const swells=(s.swells??[]).filter(r=>r[0]<at&&r[0]>now-18000).slice(-23)
+  swells.push([at,...delta])
+  const next={...s,seq:s.seq+Number(!paired),swells}
+  if(!musicValid(next))throw Error('Invalid accent')
+  return next
 }
 export function shapeMusic(s,now,color,power,fast=false,lift=0) {
   if(!whole(lift,20)||(color!==2&&lift))throw Error('Invalid musical lift')
@@ -1774,6 +1802,7 @@ function harmony(s,n,color,beat) {
   if(color===2 && dramatic(scene))
     return battleRoots[draw(s.seed,Math.floor(n/32),37)%2][n%32]
   if(color===2)return conflictRoot(s.seed,scene,n)
+  if(!color && extraPlaces.includes(scene))return scene.progression[n%8]
   if(!color && scene===chamber)return pairedRoots[n%16]
   if(color===0 && scene.feel==='air')
     return [0,0,1,4,5,5,4,0][n%8]
@@ -1869,6 +1898,56 @@ function colorParts(field,notes,n,start,unit,low,tone,put){
   }
 }
 
+// The same four lanes carry the location tune, accompaniment, bass and pulse.
+// Each phrase answers the previous one and leaves space at the turnaround.
+function localPhrase(scene,seed,n,root,tone,put,heat){
+  const bar=n%8, turn=bar%4===3, reply=bar>=4
+  const variation=(Math.floor(n/8)+draw(seed,Math.floor(n/32),89))%3
+  const lead=reply!==!!(variation===1)?scene.answer:scene.lead
+  const play=(positions,degrees,length,gain,octave=0)=>{
+    positions.forEach((p,i)=>{
+      const end=positions[i+1]??16
+      const d=degrees[i]??0
+      put(0,lead,tone(root+d)+octave,p,(end-p)*length,gain*(i? .89:1),.055)
+    })
+  }
+  if(scene===tavern){
+    // A compound dance with a low stomp, an offbeat lute and short answering calls.
+    const patterns=[[0,2,3,5,6,9,11],[0,3,4,6,8,9],[0,1,2,3,6,8,9,11],[0,3,5,6,9]]
+    const lines=[[2,3,4,2,7,4,3],[4,2,1,0,2,4],[0,1,2,4,7,6,4,2],[4,2,1,0,0]]
+    const k=turn?3:(n+variation+(reply?1:0))%3
+    const skip=turn&&bar===7?1:0
+    const line=lines[k].slice()
+    if(reply&&!turn)line.splice(0,3,7,6,4)
+    if(variation===2&&!turn)line.splice(-2,2,2,0)
+    play(thirds(patterns[k].slice(0,patterns[k].length-skip)),line,.84,lead==='pipe' ? .208:.247)
+    for(const p of [0,8]){
+      put(2,'pizz',tone(root+(p&&!turn?-3:-7)),p,4.9,.235,-.13)
+      put(3,p?'rim':'drum',p?49:42,p,2.4,(p ? .087:.136)+.035*heat,.14)
+    }
+    for(const p of thirds(turn?[2,5,8]:[2,5,8,11])){
+      put(1,'lute',tone(root),p,1.73,.156,-.26)
+      put(1,'lute',tone(root+4),p+.17,1.45,.10,-.22)
+    }
+  }else if(scene===market){
+    const k=(n+variation)%3
+    play(turn?[0,3,8]:[[0,3,6,8,13],[2,4,7,10,12],[0,2,5,9,12,14]][k],
+      turn?[4,2,0]:[[2,4,3,2,4],[0,2,4,7,4],[4,3,2,0,4,2]][k],.75,.24)
+    for(const p of [0,6,10])put(2,'pizz',tone(root+(p===6?-3:-7)),p,3.4,.26,.08)
+    for(const p of (reply?[2,5,8,13]:[3,7,11,14]))put(1,'spinet',tone(root+(p%2?4:2)),p,2,.123,-.22)
+    if(!turn)put(3,'rim',49,12,2,.074,.16)
+  }else if(scene===wilderness){
+    play(turn?[0,6]:n%2?[2,8,12]:[0,7,10],turn?[4,0]:variation===2?[4,7,4]:reply?[7,4,2]:[0,4,2],.96,.238,lead==='horn'?-12:0)
+    put(2,'cello',tone(root-7),0,15,.179,-.08)
+    for(const [i,p] of (turn?[0,9]:[0,5,9,14]).entries())put(1,'harp',tone(root+[0,4,7,4][i]),p,4.5,.153,-.24)
+  }else{
+    play(turn?[5]:n%2?[2,9]:[0,11],turn?[0]:variation===2?[4,2]:reply?[2,0]:[0,4],.85,.224,-12)
+    put(2,'contrabass',tone(root-14),0,15.7,.19,-.09)
+    if(!turn)put(1,'tremolo',tone(root+4),4,11,.102,.19)
+    if(!reply||turn)put(3,'deepDrum',43,turn?12:0,5,.127+.07*heat,-.08)
+  }
+  return lead
+}
 export function composeBar(s,n,personal) {
   s=themed(s,n)
   const {start,beat,color}=anchor(s,n)
@@ -1896,7 +1975,7 @@ export function composeBar(s,n,personal) {
     if(part===1 && (voice==='strumstick'&&midi<45 || voice==='oud'&&midi<50))midi+=12
     const salt=part*401+pos*12+midi
     // Swing an entire strum together, including the fractional offsets.
-    const swing=style===0&&scene.feel==='reel'&&Math.floor(pos)%4===2 ? .30*unit:0
+    const swing=scene!==tavern&&style===0&&scene.feel==='reel'&&Math.floor(pos)%4===2 ? .30*unit:0
     const lag=pos===0?0:Math.round(swing)+dice(salt)%12
     const at=start+Math.round(unit*pos)+lag
     const ms=Math.max(55,Math.round(len*unit)-lag)
@@ -1926,6 +2005,10 @@ export function composeBar(s,n,personal) {
   // Select a form only after the committed harmonic boundary. When quiet,
   // all forms converge on the shared reduced melody.
   if(depth<.35 && !idle){
+    if(!color&&!style&&extraPlaces.includes(scene)){
+      const lead=localPhrase(scene,seed,n,register,tone,put,heat)
+      return finish(lead,plan.role,motif)
+    }
     let section
     // Triplet subdivisions signal the change over the committed bars.
     if(style===2 && color!==2 && ['chorale','drone','air'].includes(scene.feel)){
@@ -2196,8 +2279,20 @@ export function composeBar(s,n,personal) {
   return finish(lead,plan.role,motif)
   function finish(lead,role,theme){
     if((s.field?.edited||s.field?.cue) && !idle)colorParts(s.field,notes,n,start,unit,register,tone,put)
+    // Use a single gesture per cue. The musical vector selects its timbre.
+    if(!s.field?.off)for(const [at,e,v,d] of s.swells??[]){
+      if(at<start||at>=start+16*unit)continue
+      const lift=v>0, held=e<0
+      const voice=held?'tremolo':lift?(d<0?'harp':'horn'):d>0?'deepDrum':'timpani'
+      const midi=voice==='deepDrum'?43:tone(register+(held?4:lift?0:-7))
+      for(let j=notes.length-1;j>=0;j--)if(notes[j].part===3&&Math.abs(notes[j].at-at)<170)notes.splice(j,1)
+      notes.push({part:3,voice,midi,at,ms:held?1280:790,gain:held ? .133:.219,pan:.08,accent:true})
+      if(lift&&at+2*unit<start+16*unit)notes.push({part:3,voice,midi:tone(register+4),
+        at:at+Math.round(2*unit),ms:620,gain:.155,pan:.14,accent:true})
+    }
     // The same percussion lane carries event accents. Never stack a fifth part.
     for(const [t,auto,p] of s.marks) if(!s.field?.off && p && t>start-170 && t<start+16*unit) {
+      if(s.swells?.some(r=>Math.abs(r[0]-t)<170))continue
       const c=s.override?.style??auto
       for(let j=notes.length-1;j>=0;j--)if(notes[j].part===3&&Math.abs(notes[j].at-t)<170)notes.splice(j,1)
       // A cue just before the downbeat already supplied its accent.

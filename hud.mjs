@@ -144,7 +144,7 @@ export function hud(root,session) {
       react.textContent=base.off?'Events off':'Events on'
     }
     const hint=legacy?'Stop legacy playback first.':pending?'Changes on bar '+(cut+1):
-      !gm?'Following the GM':base.off?'Manual only':!d.available?'Standalone':d.extended?'Rolls + combat':'Public rolls'
+      !gm?'Following the GM':base.off?'Manual only':!d.available?'Standalone':d.moments?'Rolls + combat + cues':d.extended?'Rolls + combat':'Public rolls'
     if(note.textContent!==hint)note.textContent=hint
   }
 
@@ -165,7 +165,7 @@ export function hud(root,session) {
     put('mood',music?.mood??(running ? mood : 'Idle'))
     put('tone',music?.tone??(running ? tone : ''))
     put('rhythm',music?music.bpm+' BPM · '+music.chord+' · '+music.mode:profile?(up?'Accented':'Resting')+' · '+Math.round(p.layer*100)+'%':'—')
-    put('input',gm ? d.active ? (d.extended?'Rolls + combat':'Public rolls') :
+    put('input',gm ? d.active ? (d.moments?'Rolls, combat and accents':d.extended?'Rolls + combat':'Public rolls') :
       d.available?'PF2ePlus ready':'Standalone' : 'Table mix')
     q('private').parentElement.hidden=!gm || !d.blind
     put('private',gm && d.blind ? d.privateInput?'Recent':d.active?'Listening':'Idle':'')
