@@ -1,6 +1,6 @@
 # Kars · Music Director
 
-**Foundry VTT 14 · 0.1.3**
+**Foundry VTT 14 · 0.1.4**
 
 Music Director writes a shared instrumental score as you play. Each browser plays the same notes from a [shared instrument bank](SAMPLES.md). No external music service is needed.
 
@@ -26,9 +26,10 @@ In **Playlists → Music Director**, the active GM can select **Location**, **Mo
 
 - **Location** selects the instruments and musical setting. Choose Riverside, Moonwood, High pass, Dance hall, Old chapel, Caravan road, Sunken halls, Winter court or Harbor. Auto uses the piece’s original setting. The module does not inspect scene or creature data.
 - **Activity** changes phrasing and instrumentation for exploration, social scenes, stealth, chases, combat and ceremonies.
-- **Mood preset** supplies starting values. Drag the map or use the arrow keys to set Energy from 1 (still) to 20 (frenzy) and Tone from 1 (despair) to 20 (joy). Use the separate Danger and Tension sliders. Reset returns these four values to the preset. Changing presets also resets those edits.
-- **Base** is your manual setting. **Playing** shows the combined score. The ring and slider handles mark Base, and the colored dots show Playing. The numbers show both when they differ. Your choices survive Stop and Start, reloads and changes of encounter difficulty. Edits take effect on a shared downbeat with gradual tempo changes.
-- **Events on** lets eligible public events adjust the music over your choices. Combat changes activity and raises Energy, Danger and Tension. The emotional tone stays yours. Ending combat returns the score to your settings. Use **Events off** to hear the manual arrangement alone. Quiet still applies to the combined score.
+- **Auto** is the hollow point. Drag toward the adjustment you want. The arrow shows the offset, and the filled **Playing** point follows gradually. The map covers Energy from 1 (still) to 20 (frenzy) and Tone from 1 (despair) to 20 (joy). Arrow keys adjust the offset by one step.
+- **Danger** and **Tension** use signed sliders. Zero follows Auto. A positive value adds to the automatic value, and a negative one subtracts. All four offsets stay in effect when combat starts, changes or ends. Each live value stays within 1–20. If an offset exceeds an edge, its full value still applies when Auto moves back.
+- **Mood preset** sets the four offsets relative to the current location at rest. **Center** or Home clears the two map offsets. **Reset** clears all four. Manual changes ease over 2.4–8 seconds according to distance. The arrangement adapts at bar boundaries, with larger tempo changes spread over several bars.
+- **Events on** lets eligible events adjust the automatic mix. **Events off** retains your manual adjustments over the resting score. Quiet applies to the combined score. Pressing Start while Stop is still being saved queues a restart. It reverses the fade if the score is still active when the update lands.
 
 Update all clients together and reload the world before testing. The expanded sample bank downloads once per fresh browser cache. Existing published scores may sound different after the update.
 

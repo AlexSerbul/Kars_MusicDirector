@@ -270,8 +270,8 @@ export function channel({clock, read, createContext = () => new AudioContext(), 
       lastArc=key
     }
     if(s.v===3) {
-      const end=localEnd && s.paused?Math.min(localEnd,s.stopAt):localEnd||s.stopAt||0
-      if(end && now>=end){
+      const end=s.paused?(localEnd?Math.min(localEnd,s.stopAt):s.stopAt):localEnd
+      if((s.paused||localEnd)&&now>=end){
         clear()
         if(localEnd)void ctx.suspend()
         return
@@ -296,7 +296,7 @@ export function channel({clock, read, createContext = () => new AudioContext(), 
         const level=gate.gain.value
         gate.gain.cancelScheduledValues(t)
         gate.gain.setValueAtTime(level,t)
-        const duration=end?Math.max(.12,(end-now)/1000):Math.max(.16,3.5*(1-level))
+        const duration=end?Math.max(.12,Math.min(3.5,(end-now)/1000)):Math.max(.16,3.5*(1-level))
         gate.gain.linearRampToValueAtTime(end?0:1,t+duration)
         entering=end?0:t+duration
         fading=end
@@ -398,7 +398,7 @@ export function channel({clock, read, createContext = () => new AudioContext(), 
   function accept(s) {
     if (!valid(s) || s.seq<=state.seq) return false
     const switched=(s.v===3)!==(state.v===3)
-    state=s.v===3 ? Object.freeze({...s,...(s.themes?{themes:Object.freeze(s.themes.map(r=>Object.freeze([...r])))}:{}),...(s.hush?{hush:Object.freeze([...s.hush])}:{}),marks:Object.freeze(s.marks.map(r=>Object.freeze([...r]))),
+    state=s.v===3 ? Object.freeze({...s,...(s.vectors?{vectors:Object.freeze(s.vectors.map(r=>Object.freeze([...r])))}:{}),...(s.themes?{themes:Object.freeze(s.themes.map(r=>Object.freeze([...r])))}:{}),...(s.hush?{hush:Object.freeze([...s.hush])}:{}),marks:Object.freeze(s.marks.map(r=>Object.freeze([...r]))),
       grid:Object.freeze(s.grid.map(r=>Object.freeze([...r])))}) : Object.freeze({...s})
     if(switched)preferences(volume,muted)
     if (audition) stopPreview()
@@ -413,7 +413,7 @@ export function channel({clock, read, createContext = () => new AudioContext(), 
       const music=musicInfo(s,Number.isFinite(now)?now:s.at,personal)
       return {state,music,enabled,volume,muted,skew:musicStats?.skew??null,corrections:musicStats?.corrections??0,
         quiet:!!s.quiet,seconds:Math.max(0,(now-s.at)/1000),duration:0,warm:ensemble?sampleState():'—',
-        label:fading?'Fading out':!enabled?'Enable audio':!Number.isFinite(now)?'Waiting for clock':s.at>now?'Scheduled':
+        label:fading&&(s.paused||localEnd)?'Fading out':!enabled?'Enable audio':!Number.isFinite(now)?'Waiting for clock':s.at>now?'Scheduled':
           entering>ctx.currentTime?'Fading in':
           muted?'Muted locally':s.quiet||quietLocal?music.calm>=.999?'Quiet':'Softening':music.calm>.001?'Building':'Playing'}
     }

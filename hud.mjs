@@ -33,18 +33,19 @@ export function hud(root,session) {
       <div class="md-readout">
         <div>Energy <strong data-x></strong></div>
         <div>Tone <strong data-y></strong></div>
-        <button type="button" data-reset title="Restore the preset's coordinates and sliders">Reset</button>
+        <button type="button" data-reset title="Zero all manual offsets">Reset</button>
       </div>
       <div class="md-axis"><span>Joy</span><span>20</span></div>
       <div class="md-grid" data-grid aria-label="Energy and emotional tone, 20 by 20">
-        <i class="md-cross"></i><i class="md-dot" data-base></i><i class="md-dot" data-live></i>
+        <i class="md-cross"></i><i class="md-arrow" data-arrow></i><i class="md-dot" data-base></i><i class="md-dot" data-live></i>
       </div>
       <div class="md-axis"><span>Despair</span><span>1</span></div>
       <div class="md-axis md-xlabel"><span>1 · Still</span><span>Energy →</span><span>Frenzy · 20</span></div>
-      <div class="md-key"><span>Base</span><span>Playing</span><span data-event></span></div>
+      <div class="md-key"><span>Auto</span><span>Playing</span><span data-event></span></div>
+      <div class="md-offset"><span data-bias></span><button type="button" data-center title="Return to automatic energy and tone">Center</button></div>
       ${['danger','tension'].map(k=>`<label class="md-fader">
         <span>${k==='danger'?'Danger':'Tension'}</span><strong data-${k}></strong>
-        <span class="md-range"><input type="range" min="1" max="20" step="1" data-${k}-slider><i></i></span>
+        <span class="md-range"><input type="range" min="-19" max="19" step="1" data-${k}-slider><b data-${k}-offset></b></span>
       </label>`).join('')}
       <div class="md-auto">
         <button type="button" data-react aria-pressed="true">Event response</button>
@@ -66,10 +67,10 @@ export function hud(root,session) {
   const controls=root.querySelector('.md-controls')
   const run=q('run'), quietButton=q('quiet')
   const choices=root.querySelector('.md-themes'), location=q('location'), moodSelect=q('theme')
-  const grid=q('grid'), reset=q('reset'), react=q('react'), activity=q('activity')
+  const center=q('center'), grid=q('grid'), reset=q('reset'), react=q('react'), activity=q('activity')
   const faders=[q('danger-slider'),q('tension-slider')]
   const note=q('choice')
-  let drag=null, draft=null, sliding=false
+  let drag=null, draft=null, sliding=false, origin
   const clamp=v=>Math.min(20,Math.max(1,v))
   const point=e=>{
     const r=grid.getBoundingClientRect()
@@ -90,41 +91,54 @@ export function hud(root,session) {
       drag=draft=null
       sliding=false
     }
-    const held=draft??base.base, live=actual.live
-    const distinct=held[0]!==live[0]||held[1]!==live[1]
-    mark(q('base'),held)
-    mark(q('live'),live)
-    grid.classList.toggle('md-linked',!distinct)
+    const held=draft??base.offset, live=actual.live
+    const automatic=actual.automatic
+    const changing=draft&&!sliding
+    const offset=changing?[held[0]-origin[0],held[1]-origin[1]]:base.offset
+    const target=automatic.slice(0,2).map((v,i)=>clamp(v+offset[i]))
+    const signed=v=>v>0?'+'+v:v<0?'−'+Math.abs(v):'0'
+    put('bias','Offset   '+signed(offset[0])+' energy   '+signed(offset[1])+' tone')
+    const arrow=q('arrow')
+    const dx=(target[0]-automatic[0])*grid.clientWidth/20
+    const dy=(automatic[1]-target[1])*grid.clientHeight/20
+    mark(arrow,automatic)
+    arrow.hidden=!dx&&!dy
+    arrow.style.width=Math.hypot(dx,dy)+'px'
+    arrow.style.transform='rotate('+Math.atan2(dy,dx)+'rad)'
+    mark(q('base'),automatic)
+    mark(q('live'),actual.position)
+    grid.classList.toggle('md-linked',actual.position[0]===automatic[0]&&actual.position[1]===automatic[1])
     grid.classList.toggle('md-editable',!locked)
     grid.tabIndex=gm&&!legacy?0:-1
     grid.setAttribute('role',gm?'group':'img')
-    grid.setAttribute('aria-label','Energy '+held[0]+', tone '+held[1]+'. Playing '+live[0]+', '+live[1]+(gm?'. Use arrow keys to move.':''))
-    show('x',held[0],live[0])
-    show('y',held[1],live[1])
+    grid.setAttribute('aria-label','Automatic energy '+automatic[0]+', tone '+automatic[1]+'. Playing '+live[0]+', '+live[1]+(gm?'. Arrow keys adjust the offset. Home clears it.':''))
+    show('x',automatic[0],live[0])
+    show('y',automatic[1],live[1])
     for(const [i,k] of ['danger','tension'].entries()){
       const field=faders[i], v=held[2+i], w=live[2+i]
-      show(k,v,w)
+      show(k,automatic[2+i],w)
+      put(k+'-offset',signed(v))
+      field.setAttribute('aria-valuetext',signed(v)+' offset, playing '+w)
       if(field.value!==String(v))field.value=v
       field.disabled=locked
-      const pos=value=>'calc('+((value-1)*100/19)+'% + '+(6-12*(value-1)/19)+'px)'
-      field.parentElement.style.setProperty('--base',pos(v))
-      field.parentElement.style.setProperty('--live',pos(w))
-      field.parentElement.lastElementChild.hidden=v===w
     }
     put('event',actual.off?'Manual':actual.cue===2?'Combat':actual.cue===1?'Suspense':'At baseline')
     if(!gm){
+      center.remove()
       reset.remove()
       react.remove()
       choices.remove()
     }else{
       if(!choices.parentElement)root.querySelector('.md-field').before(choices)
+      if(!center.parentElement)root.querySelector('.md-offset').append(center)
+      center.disabled=locked||!base.offset.slice(0,2).some(Boolean)
       if(!reset.parentElement)root.querySelector('.md-readout').append(reset)
       if(!react.parentElement)note.before(react)
       for(const [el,val] of [[location,place],[moodSelect,m],[activity,a]]){
         el.disabled=locked
         if(!busy&&el.value!==String(val))el.value=String(val)
       }
-      reset.disabled=locked||!base.row.slice(3,7).some(Boolean)
+      reset.disabled=locked||!(m||base.offset.some(Boolean))
       react.disabled=locked
       react.setAttribute('aria-pressed',String(!base.off))
       react.textContent=base.off?'Events off':'Events on'
@@ -137,7 +151,7 @@ export function hud(root,session) {
   for(const [field,labels] of [[location,locations],[moodSelect,moodNames],[activity,activities]]){
     labels.forEach((label,i)=>field.add(new Option(label,String(i))))
   }
-  let busy=false
+  let busy=false, stopping=false, restart=false
   function update(){
     const p=player.status(), d=conductor.check(), gm=canControl()
     const s=current(p.state,clock()), running=!s.paused
@@ -170,11 +184,16 @@ export function hud(root,session) {
     renderField(s,music,gm,running,d)
     if(gm && !controls.parentElement)root.querySelector('.md-now').after(controls)
     if(!gm && controls.parentElement)controls.remove()
-    if(run.dataset.playing!==String(running)){
-      run.dataset.playing=String(running)
-      run.innerHTML=running?'<i class="fa-solid fa-stop" aria-hidden="true"></i> Stop':'<i class="fa-solid fa-play" aria-hidden="true"></i> Start'
+    // Foundry can deliver the Stop snapshot before its write resolves.
+    // Keep Start clickable for that interval and remember exactly one intent.
+    const action=restart?'queued':running&&!stopping?'stop':'start'
+    if(run.dataset.actionLabel!==action){
+      run.dataset.actionLabel=action
+      run.dataset.playing=String(action==='stop')
+      run.innerHTML=action==='stop'?'<i class="fa-solid fa-stop" aria-hidden="true"></i> Stop':
+        action==='queued'?'Starting…':'<i class="fa-solid fa-play" aria-hidden="true"></i> Start'
     }
-    run.disabled=!gm||busy
+    run.disabled=!gm||busy&&(!stopping||restart)
     quietButton.disabled=!gm||busy||!running||s.v===1
     quietButton.setAttribute('aria-pressed',String(!!quiet))
     put('hint',running&&!p.enabled?'Click anywhere in Foundry to unlock browser audio.':
@@ -192,14 +211,16 @@ export function hud(root,session) {
   location.onchange=act(()=>session.choose('location',Number(location.value)))
   moodSelect.onchange=act(()=>session.choose('mood',Number(moodSelect.value)))
   activity.onchange=act(()=>session.choose('activity',Number(activity.value)))
+  center.onclick=act(()=>session.choose('vector',[0,0]))
   reset.onclick=act(()=>session.choose('reset',0))
   react.onclick=act(()=>session.choose('off',Number(react.getAttribute('aria-pressed')==='true')))
-  const baseline=()=>moodState(player.status().state,clock(),true).base
+  const baseline=()=>moodState(player.status().state,clock(),true).offset.slice()
   const commit=(key,value)=>act(async()=>{
     try{await session.choose(key,value)}finally{draft=null}
   })()
   grid.onpointerdown=e=>{
     if(!canControl()||busy||sliding||e.button!==0||drag!==null||!grid.classList.contains('md-editable'))return
+    origin=moodState(player.status().state,clock()).automatic
     drag=e.pointerId
     grid.setPointerCapture(drag)
     grid.focus({preventScroll:true})
@@ -215,7 +236,7 @@ export function hud(root,session) {
   grid.onpointerup=e=>{
     if(e.pointerId!==drag)return
     drag=null
-    void commit('map',point(e))
+    void commit('vector',point(e).map((v,i)=>v-origin[i]))
   }
   grid.onlostpointercapture=grid.onpointercancel=e=>{
     if(e.pointerId!==drag)return
@@ -224,11 +245,11 @@ export function hud(root,session) {
   }
   grid.onkeydown=e=>{
     const move={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key]
-    if(!move||!canControl()||busy||drag!==null)return
+    if(!(move||e.key==='Home')||!canControl()||busy||drag!==null)return
     e.preventDefault()
     e.stopPropagation()
-    const [x,y]=baseline()
-    void commit('map',[clamp(x+move[0]),clamp(y+move[1])])
+    const {offset}=moodState(player.status().state,clock(),true)
+    void commit('vector',move?offset.slice(0,2).map((v,i)=>Math.max(-19,Math.min(19,v+move[i]))):[0,0])
   }
   faders.forEach((field,i)=>{
     field.oninput=()=>{
@@ -245,15 +266,35 @@ export function hud(root,session) {
     field.onpointercancel=()=>{sliding=false;draft=null;update()}
     field.onblur=()=>{if(sliding)field.onpointercancel()}
   })
-  run.onclick=act(async()=>{
+  async function play(){
     const p=player.status()
-    if(!p.state.paused)return session.publish('stop')
+    if(!p.state.paused)return
     if(p.muted){player.preferences(p.volume,false);session.save(p.volume,false)}
-    await player.enable()
+    if(!p.enabled)await player.enable()
     if(!canControl())return
     player.retry(false)
     await conductor.start()
+  }
+  const toggle=act(async()=>{
+    if(player.status().state.paused)return play()
+    stopping=true
+    update()
+    try{
+      await session.publish('stop')
+      if(restart&&canControl())await play()
+    }finally{
+      restart=stopping=false
+    }
   })
+  run.onclick=()=>{
+    if(!canControl())return
+    if(stopping){
+      restart=true
+      update()
+      return
+    }
+    return toggle()
+  }
   quietButton.onclick=act(()=>session.publish('quiet'))
   update()
   const timer=setInterval(()=>root.isConnected?update():clearInterval(timer),250)

@@ -59,8 +59,10 @@ function resolveMood(s,row,event,fast=false,lift=10){
   const [,place,preset,x,y,danger,tension,activity,off]=row
   const seed=place?((s.seed&~15)|(place-1))>>>0:(s.seed??0)
   const scene=palette({seed}), index=scene===harbor?8:seed%8
-  const home=presets[preset]||homeAxes[index]
-  const base=[x||home[0],y||home[1],danger||home[2],tension||home[3]]
+  const base=homeAxes[index].slice()
+  const old=presets[preset]||base
+  // Convert pre-vector snapshots relative to their original setting.
+  const legacy=[x,y,danger,tension].map((v,i)=>(v||old[i])-base[i])
   const live=base.slice()
   const cue=off?0:event
   // Public musical targets. No encounter identity or private roll fields.
@@ -72,32 +74,75 @@ function resolveMood(s,row,event,fast=false,lift=10){
     live[0]=rise(base[0],.18)
     live[3]=rise(base[3],.42)
   }
-  const baseActivity=activity||(moods[preset].style===2?5:1)
+  const baseActivity=activity||(!s.vectors&&moods[preset].style===2?5:1)
   const active=cue===2?5:baseActivity
-  const style=active===5?2:cue===1||active===3||active===4||(!activity&&preset===5)?1:0
-  return {seed,base,live,baseActivity,active,style,cue,off:!!off,preset,place,scene,
+  const style=active===5?2:cue===1||active===3||active===4||(!s.vectors&&!activity&&preset===5)?1:0
+  return {seed,base,legacy,live,baseActivity,active,style,cue,off:!!off,preset,place,scene,
     edited:!!(x||danger||tension||activity),custom:!!x}
 }
+// A vector is a signed bias on the automatic point, never a replacement
+// for a combat cue. Persist just the turns, not intermediate frames.
+const limitAxis=v=>Math.min(20,Math.max(1,v))
+const vectorOk=v=>Number.isFinite(v)&&Math.abs(v)<=19
+const zero=[0,0,0,0]
+const offsetOf=(s,f)=>s.vectors?.at(-1).slice(5)??f?.legacy??zero
+function offsetAt(s,time,initial){
+  const turn=s.vectors?.findLast(r=>r[0]<=time)
+  if(!turn)return initial
+  const start=turn.slice(1,5), dest=turn.slice(5)
+  const distance=Math.max(...dest.map((v,i)=>Math.abs(v-start[i])))
+  const duration=2400+Math.min(5600,360*distance)
+  const t=Math.min(1,(time-turn[0])/duration)
+  const u=t*t*(3-2*t)
+  return t===1?dest:start.map((v,i)=>v+(dest[i]-v)*u)
+}
+function project(f,s,time,settled=false){
+  const automatic=f.live.slice()
+  const offset=offsetOf(s,f)
+  const applied=settled?offset:offsetAt(s,time,f.legacy)
+  const position=automatic.map((v,i)=>limitAxis(v+applied[i]))
+  const target=automatic.map((v,i)=>limitAxis(v+offset[i]))
+  f.live=position.map(Math.round)
+  if(applied.some(Boolean))f.edited=true
+  if(applied[0]||applied[1])f.custom=true
+  return {...f,automatic,offset,position,target}
+}
+function moveVector(s,value,now){
+  if(!Array.isArray(value)||value.length!==4||!value.every(v=>Number.isInteger(v)&&vectorOk(v)))
+    throw Error('Invalid manual vector')
+  if(s.paused&&now>=s.stopAt)return {...s,vectors:[[0,...value,...value]]}
+  const at=Math.round(now+250)
+  const previous=trimRows((s.vectors??[]).filter(r=>r[0]<at),0,now-9000).slice(-31)
+  const old=moodState(s,at)
+  // Seed the preceding bars for deterministic scheduler lookback.
+  if(!previous.length)previous.push([0,...old.legacy,...old.legacy])
+  previous.push([at,...offsetAt(s,at,old.legacy),...value])
+  return {...s,vectors:previous}
+}
+
 export function moodState(s,now,editing=false){
   const playing=s.v===3&&(!s.paused||now<s.stopAt)
   const n=playing?barAt(s,now):0
   const row=editing||!playing?selectedThemes(s):s.themes?latest(s.themes,n):[0,0,0]
   const [_,event,,lift]=playing?latest(s.marks,now):[0,0]
-  return {...resolveMood(s,row,event,s.autoFast,lift),row,n}
+  return {...project(resolveMood(s,row,event,s.autoFast,lift),s,now,!playing),row,n}
 }
-function themed(s,n,event,fast=s.autoFast,lift){
-  if(!s.themes)return s
-  const row=latest(s.themes,n)
+function themed(s,n,event,fast=s.autoFast,lift,planning=false){
+  if(!s.themes&&!s.vectors)return s
+  const row=s.themes?latest(s.themes,n):[0,0,0]
   const mark=event===undefined?latest(s.marks,anchor(s,n).start):null
-  const f=resolveMood(s,row,event??mark[1],fast,lift??mark?.[3])
+  const f=project(resolveMood(s,row,event??mark[1],fast,lift??mark?.[3]),s,
+    planning?0:anchor(s,n).start,planning)
   const [energy,tone]=f.live
-  const override={...moods[f.preset]}
+  // Presets on the vector timeline supply offsets only. No hidden
+  // activity, tempo or harmony lock survives centering the controls.
+  const override=s.vectors?{name:moodNames[f.preset]}:{...moods[f.preset]}
   if(f.edited||f.off||f.preset||f.cue){
     override.style=f.style
     if(f.custom){
       override.mode=tone<=3?'Phrygian':tone<=6?'Harmonic minor':tone<=9?'Minor':tone<=12?'Dorian':
         tone<=15?'Mixolydian':tone<=18?'Major':'Lydian'
-      override.name=moodTitle(f.base)
+      if(!f.preset)override.name=moodTitle(f.live)
       delete override.roots
     }
     if(f.active===5||f.active===4||f.cue)delete override.roots
@@ -115,18 +160,31 @@ function target(s,color,fast){
 export function changeChoice(s,axis,value,now){
   let [,place,preset]=selectedThemes(s)
   const axes=choice(s).length?choice(s):defaultAxes.slice()
-  if(axis==='map'){
-    if(!Array.isArray(value)||value.length!==2||!value.every(v=>whole(v,20)&&v>0))throw Error('Invalid point')
-    ;[axes[0],axes[1]]=value
-  }else if(axis==='location')place=value
-  else if(axis==='mood'){
-    preset=value
-    axes.fill(0,0,4)
-  }else if(axis==='reset'&&value===0)axes.fill(0,0,4)
+  if(!Number.isFinite(now)||now<0)throw Error('Shared clock unavailable')
+  if(axis==='location')place=value
+  else if(axis==='activity')axes[4]=value
+  else if(axis==='off')axes[5]=value
   else {
-    const i=['danger','tension','activity','off'].indexOf(axis)
-    if(i<0)throw Error('Unknown choice')
-    axes[i+2]=value
+    if(s.v!==3)s=selectThemes(s,place,preset,now)
+    const field=moodState(s,now,true)
+    let v=field.offset.slice()
+    if(axis==='map'){
+      if(!Array.isArray(value)||value.length!==2||!value.every(z=>whole(z,20)&&z>0))throw Error('Invalid point')
+      v.splice(0,2,...value.map((z,i)=>z-field.automatic[i]))
+    }else if(axis==='vector'){
+      if(!Array.isArray(value)||![2,4].includes(value.length))throw Error('Invalid vector')
+      v.splice(0,value.length,...value)
+    }else if(axis==='danger'||axis==='tension'){
+      v[axis==='danger'?2:3]=value
+    }else if(axis==='mood'&&whole(value,moods.length-1)){
+      preset=value
+      v=preset?presets[preset].map((z,i)=>z-field.base[i]):zero
+    }else if(axis==='reset'&&value===0){
+      preset=0
+      v=zero
+    }else throw Error('Unknown choice')
+    axes.fill(0,0,4)
+    s=moveVector(s,v,now)
   }
   if(!validAxes(axes))throw Error('Invalid coordinates')
   return selectThemes(s,place,preset,now,axes.some(Boolean)?axes:[])
@@ -150,7 +208,7 @@ export function selectThemes(s,place,mood,now,axes=choice(s)){
   const fast=!!s.autoFast||(!s.themes&&s.grid.at(-1)[3]===416)
   if(fast)next.autoFast=true
   else delete next.autoFast
-  const [color,beat]=target(themed(next,cut,s.marks.at(-1)[1],fast,s.marks.at(-1)[3]),s.marks.at(-1)[1],fast)
+  const [color,beat]=target(themed(next,cut,s.marks.at(-1)[1],fast,s.marks.at(-1)[3],true),s.marks.at(-1)[1],fast)
   next.grid=cut?regrid(s,cut,now,color,beat):[[0,s.at,color,beat]]
   return next
 }
@@ -196,9 +254,11 @@ function tempoPath(from,to){
   return [...path,to]
 }
 export function musicValid(s) {
-  if(s?.v!==3 || Object.keys(s).length!==6+Number(s.autoFast===true)+Number(s.themes!==undefined)+Number(s.quiet===true)+Number(s.hush!==undefined)+2*Number(s.paused===true) || !whole(s.seq) ||
+  if(s?.v!==3 || Object.keys(s).length!==6+Number(s.vectors!==undefined)+Number(s.autoFast===true)+Number(s.themes!==undefined)+Number(s.quiet===true)+Number(s.hush!==undefined)+2*Number(s.paused===true) || !whole(s.seq) ||
     !whole(s.at) || !whole(s.seed,0xffffffff)) return false
   if(s.paused===true && !whole(s.stopAt))return false
+  if(s.vectors!==undefined&&!ordered(s.vectors,32,r=>r.length===9 &&
+    r.slice(1).every(vectorOk)&&r.slice(5).every(Number.isInteger)))return false
   if(s.autoFast!==undefined && (s.autoFast!==true||!s.themes))return false
   if(s.themes!==undefined && !ordered(s.themes,16,([,loc,m,...rest])=>
     validAxes(rest) && whole(loc,locations.length-1) && whole(m,moods.length-1)))return false
@@ -221,7 +281,7 @@ function anchor(s,n) {
   const [i,t,color,beat]=latest(s.grid,n)
   return {n,start:t+(n-i)*4*beat,beat,color}
 }
-export function beginMusic(old,now,seed=Math.floor(Math.random()*4294967296)) {
+export function beginMusic(old,now,seed=old.v===3&&old.paused&&old.stopAt===0?old.seed:Math.floor(Math.random()*4294967296)) {
   if(old.v===3 && old.paused && old.stopAt>now) {
     const {paused,stopAt,...continueScore}=old
     return {...continueScore,seq:old.seq+1}
@@ -230,8 +290,10 @@ export function beginMusic(old,now,seed=Math.floor(Math.random()*4294967296)) {
   const [,place,mood]=selectedThemes(old)
   const s={v:3,seq:old.seq+1,at,seed,marks:[[at,0,0]]}
   const axes=choice(old)
-  if(place||mood||axes.length)s.themes=[[0,place,mood,...axes]]
-  return {...s,grid:[[0,at,...target(themed(s,0,0),0,false)]]}
+  const offset=offsetOf(old)
+  if(old.vectors)s.vectors=[[0,...offset,...offset]]
+  if(place||mood||axes.length||s.vectors)s.themes=[[0,place,mood,...axes]]
+  return {...s,grid:[[0,at,...target(themed(s,0,0,false,undefined,true),0,false)]]}
 }
 function trimRows(rows,column,before) {
   const i=rows.findLastIndex(x=>x[column]<=before)
@@ -251,7 +313,7 @@ export function shapeMusic(s,now,color,power,fast=false,lift=0) {
   const boundary=now+(s.themes && (previous!==color||lift!==(s.marks.at(-1)[3]??0))?850:10000)
   const bar=anchor(s,barAt(s,boundary))
   const cut=bar.n+(bar.start<boundary?1:0)
-  const view=themed(s,cut,color,fast,lift||undefined)
+  const view=themed(s,cut,color,fast,lift||undefined,true)
   const [c,beat]=target(view,color,fast)
   const grid=cut?regrid(s,cut,now,c,beat):[[0,s.at,c,beat]]
   const next={...s,seq:s.seq+1,grid,marks}
