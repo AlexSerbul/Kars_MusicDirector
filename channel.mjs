@@ -26,8 +26,13 @@ export function command(s, action, value, now) {
     if(action==='stop')return {...s,seq:s.seq+1,paused:true,stopAt:Math.round(now+3500)}
     if(action!=='quiet')throw Error('Unsupported live score command')
     const next={...s,seq:s.seq+1,hush:quietArc(s.hush,now,!s.quiet)}
-    if(next.quiet) delete next.quiet
-    else next.quiet=true
+    if(next.quiet){
+      delete next.quiet
+      next.wake=next.hush[0]
+    }else{
+      if(s.hush&&!s.wake)next.wake=s.hush[0]
+      next.quiet=true
+    }
     return next
   }
   s=current(s,now)
@@ -415,7 +420,7 @@ export function channel({clock, read, createContext = () => new AudioContext(), 
         quiet:!!s.quiet,seconds:Math.max(0,(now-s.at)/1000),duration:0,warm:ensemble?sampleState():'—',
         label:fading&&(s.paused||localEnd)?'Fading out':!enabled?'Enable audio':!Number.isFinite(now)?'Waiting for clock':s.at>now?'Scheduled':
           entering>ctx.currentTime?'Fading in':
-          muted?'Muted locally':s.quiet||quietLocal?music.calm>=.999?'Quiet':'Softening':music.calm>.001?'Building':'Playing'}
+          muted?'Muted locally':s.quiet||quietLocal?music.calm>=.999?'Quiet':'Softening':music.calm>.001||music.depth>.001?'Building':music.resting?'Resting':'Playing'}
     }
     const job=bank.get(s.file), duration=job?.buffers?.[0].duration || 0
     const seconds=position(s,now)

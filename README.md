@@ -18,7 +18,7 @@ Enable **Kars · Music Director** in the world's **Manage Modules** dialog. Try 
 
 Only the connected active GM has controls. Other listeners see a read-only status display. Browsers join a running score on the table clock when the world opens. If browser autoplay is blocked, click anywhere in Foundry to unlock local audio. Foundry’s global mute and playlist volume remain in effect.
 
-Start and Stop fade across the table over 3.5 seconds. Start during a fade-out continues the same piece. Quiet eases the arrangement toward a solo over 12 seconds and gradually lowers the level. Press Quiet again to restore the arrangement and volume.
+Start and Stop fade across the table over 3.5 seconds. Start during a fade-out continues the same piece. Quiet eases the arrangement toward a solo over 12 seconds and gradually lowers the level. Press Quiet again to restore the arrangement and volume. After ten minutes of inactive exploration the score rests on a solo. Releasing Quiet restarts that timer. Each phrase can use a different number of parts.
 
 ## Choose a theme
 

@@ -271,9 +271,10 @@ function tempoPath(from,to){
   return [...path,to]
 }
 export function musicValid(s) {
-  if(s?.v!==3 || Object.keys(s).length!==6+Number(s.swells!==undefined)+Number(s.vectors!==undefined)+Number(s.autoFast===true)+Number(s.themes!==undefined)+Number(s.quiet===true)+Number(s.hush!==undefined)+2*Number(s.paused===true) || !whole(s.seq) ||
+  if(s?.v!==3 || Object.keys(s).length!==6+Number(s.wake!==undefined)+Number(s.swells!==undefined)+Number(s.vectors!==undefined)+Number(s.autoFast===true)+Number(s.themes!==undefined)+Number(s.quiet===true)+Number(s.hush!==undefined)+2*Number(s.paused===true) || !whole(s.seq) ||
     !whole(s.at) || !whole(s.seed,0xffffffff)) return false
   if(s.paused===true && !whole(s.stopAt))return false
+  if(s.wake!==undefined&&(!whole(s.wake)||!s.hush||s.wake>s.hush[0]))return false
   if(s.swells!==undefined&&!ordered(s.swells,24,r=>r[0]>=s.at&&r.length===5&&
     r.slice(1).every(x=>Number.isInteger(x)&&Math.abs(x)<=8)))return false
   if(s.vectors!==undefined&&!ordered(s.vectors,32,r=>r.length===9 &&
@@ -1956,7 +1957,13 @@ export function composeBar(s,n,personal) {
   const [changed,eventStyle,power]=latest(s.marks,start)
   const style=s.override?.style??eventStyle
   const heat=s.field?.off?0:power*Math.max(0,Math.min(1,(changed+12000-start)/8000))
-  const idle=depth>=.91 || (style===0 && start-changed>=600000)
+  // Releasing Quiet is table activity. Older scores only carry the release arc.
+  // Remember it across a second fade, without inserting a roll or restarting the tune.
+  const wake=s.wake??(!s.quiet?s.hush?.[0]:0)
+  const accent=s.swells?.findLast(([at])=>at<=start)?.[0]??0
+  const activity=Math.max(changed,wake<=start?wake:0,accent)
+  const resting=style===0 && start-activity>=600000
+  const idle=depth>=.91 || resting
   const root=harmony(s,n,color,beat)
   const key=[-2,0,2,5][(seed>>>5)%4]
   const mode=s.override?.mode??scene.mode
@@ -2333,7 +2340,7 @@ export function composeBar(s,n,personal) {
         prev=note
       }
     }
-    return {n,start,beat,color,style,root,motif:theme,role,notes,lead,depth,
+    return {n,start,beat,color,style,root,motif:theme,role,notes,lead,depth,resting,
       mode,chord:chordName(tone,root),
       parts:new Set(notes.map(x=>x.part)).size}
   }
