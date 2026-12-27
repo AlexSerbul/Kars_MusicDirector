@@ -41,11 +41,69 @@ const moods=[
 ]
 export const moodNames=Object.freeze(moods.map(m=>m.name))
 export const selectedThemes=s=>s.themes?.at(-1)??[0,0,0]
-function themed(s,n){
+export const activities=Object.freeze(['Auto','Exploration','Social','Stealth','Chase','Combat','Ceremony'])
+const homeAxes=[[5,16,2,3],[3,17,2,5],[8,12,5,6],[16,18,2,4],[3,8,3,6],
+  [10,12,5,6],[4,6,9,12],[7,9,5,10],[6,9,2,4]]
+const presets=[null,[3,16,1,2],[17,19,1,3],[4,5,2,5],[5,17,2,6],[6,7,9,14],[15,9,12,14],[20,6,19,18]]
+const beatByEnergy=[760,740,720,696,680,660,640,620,600,580,560,540,520,505,490,480,465,450,435,416]
+const names=[['Grief','Despair','Desperation'],['Sadness','Unease','Aggression'],
+  ['Stillness','Neutral','Action'],['Peace','Adventure','Heroism'],['Contentment','Joy','Celebration']]
+const moodTitle=([e,t])=>names[Math.floor((t-1)/4)][e<=6?0:e<=13?1:2]
+const rise=(v,f)=>Math.round(v+(20-v)*f)
+const validAxes=axes=>axes.length===0 || (axes.length===6 &&
+  axes.slice(0,4).every(v=>whole(v,20)) && !!axes[0]===!!axes[1] &&
+  whole(axes[4],activities.length-1)&&whole(axes[5],1))
+const choice=s=>selectedThemes(s).slice(3)
+const defaultAxes=[0,0,0,0,0,0]
+function resolveMood(s,row,event,fast=false,lift=10){
+  const [,place,preset,x,y,danger,tension,activity,off]=row
+  const seed=place?((s.seed&~15)|(place-1))>>>0:(s.seed??0)
+  const scene=palette({seed}), index=scene===harbor?8:seed%8
+  const home=presets[preset]||homeAxes[index]
+  const base=[x||home[0],y||home[1],danger||home[2],tension||home[3]]
+  const live=base.slice()
+  const cue=off?0:event
+  // Public musical targets. No encounter identity or private roll fields.
+  if(cue===2){
+    live[0]=rise(base[0],Math.min(1,.39+lift*.027+(fast ? .34:0)))
+    live[2]=rise(base[2],lift/20)
+    live[3]=rise(base[3],Math.min(.95,.23+lift*.036+(fast ? .09:0)))
+  }else if(cue===1){
+    live[0]=rise(base[0],.18)
+    live[3]=rise(base[3],.42)
+  }
+  const baseActivity=activity||(moods[preset].style===2?5:1)
+  const active=cue===2?5:baseActivity
+  const style=active===5?2:cue===1||active===3||active===4||(!activity&&preset===5)?1:0
+  return {seed,base,live,baseActivity,active,style,cue,off:!!off,preset,place,scene,
+    edited:!!(x||danger||tension||activity),custom:!!x}
+}
+export function moodState(s,now,editing=false){
+  const playing=s.v===3&&(!s.paused||now<s.stopAt)
+  const n=playing?barAt(s,now):0
+  const row=editing||!playing?selectedThemes(s):s.themes?latest(s.themes,n):[0,0,0]
+  const [_,event,,lift]=playing?latest(s.marks,now):[0,0]
+  return {...resolveMood(s,row,event,s.autoFast,lift),row,n}
+}
+function themed(s,n,event,fast=s.autoFast,lift){
   if(!s.themes)return s
-  const [,place,mood]=latest(s.themes,n)
-  const seed=place?((s.seed&~15)|(place-1))>>>0:s.seed
-  return {...s,seed,override:moods[mood]}
+  const row=latest(s.themes,n)
+  const mark=event===undefined?latest(s.marks,anchor(s,n).start):null
+  const f=resolveMood(s,row,event??mark[1],fast,lift??mark?.[3])
+  const [energy,tone]=f.live
+  const override={...moods[f.preset]}
+  if(f.edited||f.off||f.preset||f.cue){
+    override.style=f.style
+    if(f.custom){
+      override.mode=tone<=3?'Phrygian':tone<=6?'Harmonic minor':tone<=9?'Minor':tone<=12?'Dorian':
+        tone<=15?'Mixolydian':tone<=18?'Major':'Lydian'
+      override.name=moodTitle(f.base)
+      delete override.roots
+    }
+    if(f.active===5||f.active===4||f.cue)delete override.roots
+    if(f.custom||f.active!==f.baseActivity||f.cue||row[7])override.beat=beatByEnergy[energy-1]
+  }
+  return {...s,seed:f.seed,override,field:f}
 }
 function target(s,color,fast){
   const scene=palette(s)
@@ -54,25 +112,45 @@ function target(s,color,fast){
   const beat=s.override?.beat??(c===2 ? (fast?416:antiphonal(s.seed)?500:rallyScore(s.seed)?480:455) : c===1 ? 580 : scene.beat)
   return [c,beat]
 }
-export function selectThemes(s,place,mood,now){
+export function changeChoice(s,axis,value,now){
+  let [,place,preset]=selectedThemes(s)
+  const axes=choice(s).length?choice(s):defaultAxes.slice()
+  if(axis==='map'){
+    if(!Array.isArray(value)||value.length!==2||!value.every(v=>whole(v,20)&&v>0))throw Error('Invalid point')
+    ;[axes[0],axes[1]]=value
+  }else if(axis==='location')place=value
+  else if(axis==='mood'){
+    preset=value
+    axes.fill(0,0,4)
+  }else if(axis==='reset'&&value===0)axes.fill(0,0,4)
+  else {
+    const i=['danger','tension','activity','off'].indexOf(axis)
+    if(i<0)throw Error('Unknown choice')
+    axes[i+2]=value
+  }
+  if(!validAxes(axes))throw Error('Invalid coordinates')
+  return selectThemes(s,place,preset,now,axes.some(Boolean)?axes:[])
+}
+export function selectThemes(s,place,mood,now,axes=choice(s)){
+  if(!Array.isArray(axes)||!validAxes(axes))throw Error("Invalid controls")
   if(!whole(place,locations.length-1)||!whole(mood,moods.length-1)||!Number.isFinite(now)||now<0)
     throw Error('Invalid musical choice')
   if(s.v!==3){
     if(!s.paused)throw Error('Stop legacy playback first')
     const fresh=beginMusic(s,now)
-    return {...fresh,paused:true,stopAt:0,themes:[[0,place,mood]]}
+    return {...fresh,paused:true,stopAt:0,themes:[[0,place,mood,...axes]]}
   }
   if(!musicValid(s))throw Error('Invalid score')
-  if(s.paused && s.stopAt<=now)return {...s,seq:s.seq+1,themes:[[0,place,mood]]}
+  if(s.paused && s.stopAt<=now)return {...s,seq:s.seq+1,themes:[[0,place,mood,...axes]]}
   const time=Math.round(now+850)
   const cut=time<=s.at?0:barAt(s,time-1)+1
   const themes=trimRows((s.themes??[[0,0,0]]).filter(r=>r[0]<cut),0,barAt(s,now-9000)).slice(-15)
-  themes.push([cut,place,mood])
+  themes.push([cut,place,mood,...axes])
   const next={...s,seq:s.seq+1,themes}
-  const fast=selectedThemes(s)[2]?!!s.autoFast:s.grid.at(-1)[3]===416
-  if(mood&&fast)next.autoFast=true
+  const fast=!!s.autoFast||(!s.themes&&s.grid.at(-1)[3]===416)
+  if(fast)next.autoFast=true
   else delete next.autoFast
-  const [color,beat]=target(themed(next,cut),s.marks.at(-1)[1],fast)
+  const [color,beat]=target(themed(next,cut,s.marks.at(-1)[1],fast,s.marks.at(-1)[3]),s.marks.at(-1)[1],fast)
   next.grid=cut?regrid(s,cut,now,color,beat):[[0,s.at,color,beat]]
   return next
 }
@@ -123,15 +201,16 @@ export function musicValid(s) {
   if(s.paused===true && !whole(s.stopAt))return false
   if(s.autoFast!==undefined && (s.autoFast!==true||!s.themes))return false
   if(s.themes!==undefined && !ordered(s.themes,16,([,loc,m,...rest])=>
-    !rest.length && whole(loc,locations.length-1) && whole(m,moods.length-1)))return false
+    validAxes(rest) && whole(loc,locations.length-1) && whole(m,moods.length-1)))return false
   if(s.hush!==undefined && (!Array.isArray(s.hush)||s.hush.length!==3||!whole(s.hush[0])||
     !Number.isFinite(s.hush[1])||s.hush[1]<0||s.hush[1]>1||s.hush[2]!==Number(!!s.quiet)))return false
   return ordered(s.grid,16,([bar,t,color,beat,...extra],i)=>{
-    if(extra.length || !whole(t) || !whole(color,2)||!(tempoSteps.includes(beat) || color===2 && [416,455,500].includes(beat))) return false
+    if(extra.length || !whole(t) || !whole(color,2)||!(tempoSteps.includes(beat) || !!s.themes&&beatByEnergy.includes(beat) || color===2 && [416,455,500].includes(beat))) return false
     if(!i) return t>=s.at && (bar ? t>s.at : t===s.at)
     const [prev,start,,ms]=s.grid[i-1]
     return t===start+(bar-prev)*4*ms
-  }) && ordered(s.marks,32,([t,color,p,...extra])=>!extra.length && t>=s.at &&
+  }) && ordered(s.marks,32,([t,color,p,...extra])=>
+    (!extra.length || (color===2&&extra.length===1&&whole(extra[0],20)&&extra[0]>0)) && t>=s.at &&
     whole(color,2)&&Number.isFinite(p)&&p>=0&&p<=1)
 }
 export function barAt(s,time) {
@@ -150,27 +229,33 @@ export function beginMusic(old,now,seed=Math.floor(Math.random()*4294967296)) {
   const at=Math.round(now+1000)
   const [,place,mood]=selectedThemes(old)
   const s={v:3,seq:old.seq+1,at,seed,marks:[[at,0,0]]}
-  if(place||mood)s.themes=[[0,place,mood]]
-  return {...s,grid:[[0,at,...target(themed(s,0),0,false)]]}
+  const axes=choice(old)
+  if(place||mood||axes.length)s.themes=[[0,place,mood,...axes]]
+  return {...s,grid:[[0,at,...target(themed(s,0,0),0,false)]]}
 }
 function trimRows(rows,column,before) {
   const i=rows.findLastIndex(x=>x[column]<=before)
   return rows.slice(Math.max(0,i))
 }
-export function shapeMusic(s,now,color,power,fast=false) {
+export function shapeMusic(s,now,color,power,fast=false,lift=0) {
+  if(!whole(lift,20)||(color!==2&&lift))throw Error('Invalid musical lift')
+  if(lift&&!s.themes)s={...s,themes:[[0,0,0]]}
   if(!musicValid(s)||!whole(color,2)||!Number.isFinite(power)||power<0||power>1) throw Error('Invalid score')
   // New rhythm and instrumentation can react quickly. Melody, harmony and
   // tempo may only change at a downbeat beyond the committed ten seconds.
   const previous=s.marks.at(-1)[1]
   const at=Math.max(s.at,Math.round(now+(color!==previous ? 500 : 1500)))
   const marks=trimRows(s.marks.filter(row=>row[0]<at),0,now-9000).slice(-31)
-  marks.push([at,color,power])
-  const bar=anchor(s,barAt(s,now+10000))
-  const cut=bar.n+(bar.start<now+10000?1:0)
-  const view=themed(s,cut)
-  const grid=view.override?.style!==undefined?s.grid:regrid(s,cut,now,...target(view,color,fast))
+  marks.push(lift?[at,color,power,lift]:[at,color,power])
+  // The live overlay never consumes or rewrites a GM choice.
+  const boundary=now+(s.themes && (previous!==color||lift!==(s.marks.at(-1)[3]??0))?850:10000)
+  const bar=anchor(s,barAt(s,boundary))
+  const cut=bar.n+(bar.start<boundary?1:0)
+  const view=themed(s,cut,color,fast,lift||undefined)
+  const [c,beat]=target(view,color,fast)
+  const grid=cut?regrid(s,cut,now,c,beat):[[0,s.at,c,beat]]
   const next={...s,seq:s.seq+1,grid,marks}
-  if(view.override?.style!==undefined&&color===2&&fast)next.autoFast=true
+  if(s.themes&&color===2&&fast)next.autoFast=true
   else delete next.autoFast
   return next
 }
@@ -1607,6 +1692,10 @@ function clash(seed,n,low,tone,put,heat,scene){
 
 function harmony(s,n,color,beat) {
   const scene=palette(s)
+  if(s.field?.custom && !color && n%4===3){
+    const [,v,,t]=s.field.live
+    return t>=15?4:v<=5?5:v>=15?0:3
+  }
   if(s.override?.roots)return s.override.roots[n%8]
   if(color===2 && antiphonal(s.seed)&&extendedCall(s.seed,beat))return arcRoots[n%36]
   if(color===2 && antiphonal(s.seed))return ((s.seed&2)?narrowRoots:antiphonalRoots)[n%30]
@@ -1662,6 +1751,62 @@ function balancedGain(voice,gain){
   // A monotone curve retains accent order even at the strongest dynamics.
   return gain*(weight+(1-weight)*(soft/gain)**2)
 }
+// Keep the location's lead and phrase plan. Revoice the support and edit
+// articulation before applying the shared Quiet envelope.
+function colorParts(field,notes,n,start,unit,low,tone,put){
+  const [energy,valence,danger,tension]=field.live
+  const e=(energy-1)/19, v=(valence-1)/19, d=(danger-1)/19, t=(tension-1)/19
+  const a=field.active, root=tone(low-7), fifth=tone(low-3)
+  const phase=n%4
+  const replace=a===2||a===3||a===4||a===6
+  for(let j=notes.length-1;j>=0;j--){
+    const x=notes[j], p=Math.round((x.at-start)/unit)
+    if(x.part===0){
+      x.ms=Math.max(55,Math.round(x.ms*(1-.15*e-.08*t)))
+      x.gain*=.94+.09*v
+    }else{
+      if((replace&&x.part===3)||(e<.35&&p%4&&x.part!==2)||(e<.18&&x.part===3)){
+        notes.splice(j,1)
+        continue
+      }
+      x.gain*=x.part===3 ? .43+.57*e:x.part===2 ? .68+.39*d:(replace ? .54:.74)+.14*e
+    }
+  }
+  const taps=(voice,slots,gain,len)=>slots.forEach((p,i)=>
+    put(1,voice,i%2?fifth:root,p,len,gain*(i%2 ? .81:1),-.21))
+  if(a===2){
+    taps('pizz',phase%2?[3,7,11]:[2,6,10,14],.21,2.5)
+    if(e>.48)taps('lute',[0,6,12],.13,3.8)
+  }else if(a===3){
+    taps('pizz',phase%2?[1,8]:[0,6,13],.16,1.7)
+    put(2,'bassoon',root,4,9,.115,.11)
+  }else if(a===4){
+    taps('bow',phase%2?[0,2,4,7,8,10,12,15]:[0,3,4,6,8,11,12,14],.236,1.7)
+    for(const p of [0,6,10,14])put(3,'stickDrum',48,p,2.2,.091+.056*e,.14)
+  }else if(a===6){
+    put(1,'organ',root,0,15.8,.204,-.19)
+    put(1,'horn',fifth,phase%2?4:0,8,.185,.22)
+  }else if(a===1&&energy>=12){
+    taps('pizz',energy>16?[0,2,4,7,8,10,12,14]:[0,4,8,12],.13+.045*e,1.74)
+  }
+  if(danger>=7){
+    // A dark pedal and longer low attacks can coexist with a bright tune.
+    const bass=root>=42?root-12:root
+    put(2,danger>=15?'tuba':'contrabass',bass,0,phase===3?10:15.5,.087+.158*d,-.07)
+    if(danger>=14&&energy>=8)
+      put(3,'deepDrum',48,phase%2?10:6,5,.11+.104*d,.08)
+  }
+  if(tension>=6){
+    const enter=tension>=15?0:6
+    put(1,'tremolo',tone(low+4),enter,15.8-enter,.045+.096*t,.21)
+    if(tension>=12&&phase%2){
+      // Delay the return to the fifth with a neighbouring scale degree.
+      put(1,'cello',tone(low-2),10,2+t*2,.094+.063*t,-.1)
+      put(1,'cello',fifth,12+t*2,4-t*2,.122,-.1)
+    }
+  }
+}
+
 export function composeBar(s,n,personal) {
   s=themed(s,n)
   const {start,beat,color}=anchor(s,n)
@@ -1669,7 +1814,7 @@ export function composeBar(s,n,personal) {
   const seed=s.seed, scene=palette(s)
   const [changed,eventStyle,power]=latest(s.marks,start)
   const style=s.override?.style??eventStyle
-  const heat=power*Math.max(0,Math.min(1,(changed+12000-start)/8000))
+  const heat=s.field?.off?0:power*Math.max(0,Math.min(1,(changed+12000-start)/8000))
   const idle=depth>=.91 || (style===0 && start-changed>=600000)
   const root=harmony(s,n,color,beat)
   const key=[-2,0,2,5][(seed>>>5)%4]
@@ -1725,7 +1870,7 @@ export function composeBar(s,n,personal) {
       // Ease the added parts in from the public transition, independent
       // of later rolls. This envelope fits inside retained mark history.
       const lastCalm=s.marks.findLastIndex(([t,c])=>t<=start && c!==2)
-      const onset=lastCalm<0 ? -Infinity : s.marks[lastCalm+1][0]
+      const onset=lastCalm<0 ? -Infinity : (s.marks[lastCalm+1]?.[0]??start)
       const shape=n%2?[0,2,4,2,4,0]:[0,4,0,2,4,2]
       for(let j=0;j<12;j++){
         if(j%3===1 && (scene.feel==='air'||n%2===0))continue
@@ -1988,8 +2133,9 @@ export function composeBar(s,n,personal) {
   }
   return finish(lead,plan.role,motif)
   function finish(lead,role,theme){
+    if((s.field?.edited||s.field?.cue) && !idle)colorParts(s.field,notes,n,start,unit,register,tone,put)
     // The same percussion lane carries event accents. Never stack a fifth part.
-    for(const [t,auto,p] of s.marks) if(p && t>start-170 && t<start+16*unit) {
+    for(const [t,auto,p] of s.marks) if(!s.field?.off && p && t>start-170 && t<start+16*unit) {
       const c=s.override?.style??auto
       for(let j=notes.length-1;j>=0;j--)if(notes[j].part===3&&Math.abs(notes[j].at-t)<170)notes.splice(j,1)
       // A cue just before the downbeat already supplied its accent.
@@ -2039,13 +2185,14 @@ export function composeBar(s,n,personal) {
 export function musicInfo(s,now,personal) {
   const a=composeBar(s,barAt(s,now),personal)
   const depth=Math.max(s.hush?quietDepth(s.hush,now):Number(!!s.quiet),quietDepth(personal,now))
-  s=themed(s,a.n)
+  const mark=latest(s.marks,now)
+  s=themed(s,a.n,mark[1],s.autoFast,mark[3])
   const [changed,auto,p]=latest(s.marks,now)
   const c=s.override?.style??auto
-  const heat=p>0&&now<changed+10000
+  const heat=!s.field?.off&&p>0&&now<changed+10000
   const env=palette(s)
-  return {...a,env:env.name,mood:s.override?.style===undefined?env.mood:s.override.name,tone:s.override?.style===undefined?['Calm','Unease','Danger'][c]:'',
-    title:['Exploration','Suspense','Combat'][c],calm:depth,
-    intensity:1+Math.round((Math.min(5,[1,2,4][c]+Number(heat))-1)*(1-depth)),
-    tension:[1,3,5][c],bpm:Math.round(60000/a.beat),heat}
+  const field=moodState(s,now)
+  return {...a,base:field.base,live:field.live,env:env.name,mood:s.override?.name&&s.override.name!=='Auto'?s.override.name:env.mood,tone:field.cue?['','Unease','Danger'][field.cue]:'',
+    title:s.field?.active>1?activities[s.field.active]:['Exploration','Suspense','Combat'][c],calm:depth,
+    intensity:field.live[0],valence:field.live[1],danger:field.live[2],tension:field.live[3],bpm:Math.round(60000/a.beat),heat}
 }

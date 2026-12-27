@@ -35,10 +35,22 @@ export function provider(g) {
 }
 const combatAPI = events => events?.music?.version === 1 && typeof events.music.subscribe === 'function'
 
+// Only the resulting musical lift enters the timeline. Never copy a
+// provider object, encounter data or a local roll into the public score.
+const lifts=new Map([['trivial',3],['low',6],['moderate',10],['severe',15],['extreme',19],['unknown',10]])
+const supportsDifficulty=e=>combatAPI(e)&&typeof e.music.difficulty==='function'&&typeof e.music.onDifficulty==='function'
+function readLift(e){
+  try {
+    const level=e.music.difficulty()
+    return level?.version===1&&level.type==='combat'&&Object.keys(level).length===3?
+      lifts.get(level.tier)??0:0
+  }catch{return 0}
+}
 // Only the connected active GM can arm the conductor. Nothing here observes
 // native gameplay. Transitions are local intentions until a public mix is selected.
 export function director({game, clock, canControl, state, send, legacy=false, seed}) {
   const legacyFiles=[library.Town[0],library.Suspense[0],library.Battle[0]]
+  let boost=0
   let source, off=[], combat=false, rolls=[], last=-Infinity, privateUntil=0
   let generation=0, message='', deferred, settle, lastMs=0, sending=false
   function manual() {
@@ -51,6 +63,7 @@ export function director({game, clock, canControl, state, send, legacy=false, se
     rolls=[]
     last=-Infinity
     combat=false
+    boost=0
   }
   function check() {
     if (source && (!canControl() || provider(game)!==source)) manual()
@@ -62,9 +75,9 @@ export function director({game, clock, canControl, state, send, legacy=false, se
   async function write(style,power,force=false) {
     if (!canControl()) throw Error()
     const start=performance.now()
-    const fast=rolls.length>=4
+    const fast=rolls.length>=4, lift=style===2?boost:0
     const build=before=>force&&!legacy ? beginMusic(before,clock(),seed) :
-      before.v===3 ? shapeMusic(before,clock(),style,power,fast) :
+      before.v===3 ? shapeMusic(before,clock(),style,power,fast,lift) :
       arrange(before,legacyFiles[style],power,clock(),force)
     const plan=build(state())
     lastMs=performance.now()-start
@@ -103,6 +116,13 @@ export function director({game, clock, canControl, state, send, legacy=false, se
     }
     deferred=setTimeout(flush,kind==='combat-start' ? 0 : Math.max(0,last+550-now))
   }
+  function syncDifficulty(token){
+    if(token!==generation||!check().active)return
+    const next=readLift(source)
+    if(next===boost&&!!next===combat)return
+    boost=next
+    react(token,next?'combat-start':'calm')
+  }
   async function start(resume=false) {
     manual()
     if (!canControl()) throw Error()
@@ -121,7 +141,13 @@ export function director({game, clock, canControl, state, send, legacy=false, se
     try {
       off.push(events.onCue(handler(['roll'])))
       if (combatAPI(events)) {
-        off.push(events.music.subscribe(handler(['combat-start','combat-end'])))
+        if(!legacy&&supportsDifficulty(events)){
+          const sync=()=>syncDifficulty(token)
+          off.push(events.music.subscribe(cue=>{
+            if(cue?.version===1&&['combat-start','combat-end'].includes(cue.type))sync()
+          }))
+          off.push(events.music.onDifficulty(sync))
+        }else off.push(events.music.subscribe(handler(['combat-start','combat-end'])))
         if (typeof events.music.onPrivateRoll==='function')
           off.push(events.music.onPrivateRoll(handler(['blind-roll'])))
       }
@@ -131,7 +157,9 @@ export function director({game, clock, canControl, state, send, legacy=false, se
         if(!resume)await write(0,0,true)
         const [,intent]=s.marks.at(-1)
         combat=intent===2
-        if(intent===1) settle=setTimeout(()=>react(token,'calm'),30000)
+        boost=s.marks.at(-1)[3]??0
+        if(!legacy&&supportsDifficulty(events))syncDifficulty(token)
+        if(intent===1&&!combat) settle=setTimeout(()=>react(token,'calm'),30000)
         return
       }
       if (resume && s.v===2 && !s.paused) {
@@ -141,6 +169,7 @@ export function director({game, clock, canControl, state, send, legacy=false, se
         return
       }
       await write(0,0,true)
+      if(!legacy&&supportsDifficulty(events))syncDifficulty(token)
     } catch (e) { manual(); message='Could not start'; throw e }
   }
   return {start,manual,check}

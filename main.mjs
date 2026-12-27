@@ -1,4 +1,4 @@
-import {selectThemes,selectedThemes} from './composer.mjs'
+import {changeChoice} from './composer.mjs'
 import {prepareSamples} from './instruments.mjs'
 import {channel, command, empty, maxBytes, valid, validFile} from './channel.mjs'
 import {director} from './score.mjs'
@@ -79,9 +79,8 @@ export function connect(g, readAudio=read) {
   })})
   function choose(axis,value){
     return enqueue(()=>{
-      if(!canControl() || !['location','mood'].includes(axis))throw Error()
-      const s=state(), [,place,mood]=selectedThemes(s)
-      return send(selectThemes(s,axis==='location'?value:place,axis==='mood'?value:mood,clock()))
+      if(!canControl())throw Error()
+      return send(changeChoice(state(),axis,value,clock()))
     })
   }
   function rearm(){

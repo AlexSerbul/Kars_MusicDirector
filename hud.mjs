@@ -1,4 +1,4 @@
-import {locations,moodNames,selectedThemes} from './composer.mjs'
+import {locations,moodNames,moodState,activities} from './composer.mjs'
 import {library} from './library.mjs'
 import {current} from './score.mjs'
 
@@ -13,29 +13,52 @@ const row=(label,key)=>`<div><dt>${label}</dt><dd data-${key}></dd></div>`
 export function hud(root,session) {
   const {player,canControl,conductor,clock}=session
   root.innerHTML=`<section class="md-card">
-    <header><strong>Music Director</strong><span data-state></span></header>
+    <header class="playlist-header"><i class="fa-solid fa-music" aria-hidden="true"></i><strong>Music Director</strong><span data-state></span></header>
     <div class="md-now">
-      <div class="md-caption">Current arrangement</div>
       <div class="md-title" data-track></div>
       <div class="md-pills"><span data-mood></span><span data-tone></span></div>
       <div class="md-rail"><div data-bar></div></div>
       <div class="md-between"><span data-clock></span><span data-next></span></div>
     </div>
-    <div class="md-themes">
-      <label>Location<select data-location></select></label>
-      <label>Mood<select data-theme></select></label>
-      <span data-choice aria-live="polite"></span>
-    </div>
-    <dl>
-      ${row('Setting','scene')}${row('Lead','lead')}
-      ${row('Intensity','energy')}${row('Tension','tension')}
-      ${row('Rhythm layer','rhythm')}${row('Input','input')}${row('Blind activity','private')}
-      ${row('Combat audio','cache')}${row('Sync','sync')}
-    </dl>
     <div class="md-controls">
       <button type="button" data-run></button>
-      <button type="button" data-quiet aria-pressed="false">Quiet</button>
+      <button type="button" data-quiet aria-pressed="false"><i class="fa-solid fa-volume-low" aria-hidden="true"></i> Quiet</button>
     </div>
+    <div class="md-themes">
+      <label>Location<select data-location></select></label>
+      <label>Activity<select data-activity></select></label>
+      <label class="md-wide">Mood preset<select data-theme></select></label>
+    </div>
+    <div class="md-field">
+      <div class="md-readout">
+        <div>Energy <strong data-x></strong></div>
+        <div>Tone <strong data-y></strong></div>
+        <button type="button" data-reset title="Restore the preset's coordinates and sliders">Reset</button>
+      </div>
+      <div class="md-axis"><span>Joy</span><span>20</span></div>
+      <div class="md-grid" data-grid aria-label="Energy and emotional tone, 20 by 20">
+        <i class="md-cross"></i><i class="md-dot" data-base></i><i class="md-dot" data-live></i>
+      </div>
+      <div class="md-axis"><span>Despair</span><span>1</span></div>
+      <div class="md-axis md-xlabel"><span>1 · Still</span><span>Energy →</span><span>Frenzy · 20</span></div>
+      <div class="md-key"><span>Base</span><span>Playing</span><span data-event></span></div>
+      ${['danger','tension'].map(k=>`<label class="md-fader">
+        <span>${k==='danger'?'Danger':'Tension'}</span><strong data-${k}></strong>
+        <span class="md-range"><input type="range" min="1" max="20" step="1" data-${k}-slider><i></i></span>
+      </label>`).join('')}
+      <div class="md-auto">
+        <button type="button" data-react aria-pressed="true">Event response</button>
+        <span data-choice aria-live="polite"></span>
+      </div>
+    </div>
+    <details>
+      <summary>Arrangement details</summary>
+      <dl>
+        ${row('Setting','scene')}${row('Lead','lead')}
+        ${row('Rhythm layer','rhythm')}${row('Input','input')}${row('Blind activity','private')}
+        ${row('Combat audio','cache')}${row('Sync','sync')}
+      </dl>
+    </details>
     <small data-hint></small><span data-error role="alert"></span>
   </section>`
   const q=k=>root.querySelector('[data-'+k+']')
@@ -43,8 +66,75 @@ export function hud(root,session) {
   const controls=root.querySelector('.md-controls')
   const run=q('run'), quietButton=q('quiet')
   const choices=root.querySelector('.md-themes'), location=q('location'), moodSelect=q('theme')
+  const grid=q('grid'), reset=q('reset'), react=q('react'), activity=q('activity')
+  const faders=[q('danger-slider'),q('tension-slider')]
   const note=q('choice')
-  for(const [field,labels] of [[location,locations],[moodSelect,moodNames]]){
+  let drag=null, draft=null, sliding=false
+  const clamp=v=>Math.min(20,Math.max(1,v))
+  const point=e=>{
+    const r=grid.getBoundingClientRect()
+    return [clamp(1+Math.floor(20*(e.clientX-r.left)/r.width)),clamp(20-Math.floor(20*(e.clientY-r.top)/r.height))]
+  }
+  const mark=(el,[x,y])=>{
+    el.style.left=((x-.5)*5)+'%'
+    el.style.top=((20.5-y)*5)+'%'
+  }
+  const show=(key,b,l)=>put(key,b===l?String(b):b+' → '+l)
+  function renderField(s,music,gm,running,d){
+    const base=moodState(s,clock(),gm), actual=moodState(s,clock())
+    const [cut,place,m,,,,,a=0]=base.row
+    const pending=running&&music&&music.n<cut
+    const legacy=running&&s.v!==3
+    const locked=!gm||busy||legacy
+    if(!gm){
+      drag=draft=null
+      sliding=false
+    }
+    const held=draft??base.base, live=actual.live
+    const distinct=held[0]!==live[0]||held[1]!==live[1]
+    mark(q('base'),held)
+    mark(q('live'),live)
+    grid.classList.toggle('md-linked',!distinct)
+    grid.classList.toggle('md-editable',!locked)
+    grid.tabIndex=gm&&!legacy?0:-1
+    grid.setAttribute('role',gm?'group':'img')
+    grid.setAttribute('aria-label','Energy '+held[0]+', tone '+held[1]+'. Playing '+live[0]+', '+live[1]+(gm?'. Use arrow keys to move.':''))
+    show('x',held[0],live[0])
+    show('y',held[1],live[1])
+    for(const [i,k] of ['danger','tension'].entries()){
+      const field=faders[i], v=held[2+i], w=live[2+i]
+      show(k,v,w)
+      if(field.value!==String(v))field.value=v
+      field.disabled=locked
+      const pos=value=>'calc('+((value-1)*100/19)+'% + '+(6-12*(value-1)/19)+'px)'
+      field.parentElement.style.setProperty('--base',pos(v))
+      field.parentElement.style.setProperty('--live',pos(w))
+      field.parentElement.lastElementChild.hidden=v===w
+    }
+    put('event',actual.off?'Manual':actual.cue===2?'Combat':actual.cue===1?'Suspense':'At baseline')
+    if(!gm){
+      reset.remove()
+      react.remove()
+      choices.remove()
+    }else{
+      if(!choices.parentElement)root.querySelector('.md-field').before(choices)
+      if(!reset.parentElement)root.querySelector('.md-readout').append(reset)
+      if(!react.parentElement)note.before(react)
+      for(const [el,val] of [[location,place],[moodSelect,m],[activity,a]]){
+        el.disabled=locked
+        if(!busy&&el.value!==String(val))el.value=String(val)
+      }
+      reset.disabled=locked||!base.row.slice(3,7).some(Boolean)
+      react.disabled=locked
+      react.setAttribute('aria-pressed',String(!base.off))
+      react.textContent=base.off?'Events off':'Events on'
+    }
+    const hint=legacy?'Stop legacy playback first.':pending?'Changes on bar '+(cut+1):
+      !gm?'Following the GM':base.off?'Manual only':!d.available?'Standalone':d.extended?'Rolls + combat':'Public rolls'
+    if(note.textContent!==hint)note.textContent=hint
+  }
+
+  for(const [field,labels] of [[location,locations],[moodSelect,moodNames],[activity,activities]]){
     labels.forEach((label,i)=>field.add(new Option(label,String(i))))
   }
   let busy=false
@@ -53,15 +143,13 @@ export function hud(root,session) {
     const s=current(p.state,clock()), running=!s.paused
     const music=p.music
     const profile=profiles.get(s.file)
-    const [track,mood,tone,energy,tension]=profile || [running?'Table music':'Standing by','—','',0,0]
+    const [track,mood,tone]=profile || [running?'Table music':'Standing by','—','',0,0]
     const quiet=p.quiet
     const up=p.layer>.46
     put('track',music?.title??track)
     put('state',!p.enabled && !running?'Stopped':p.label)
     put('mood',music?.mood??(running ? mood : 'Idle'))
     put('tone',music?.tone??(running ? tone : ''))
-    put('energy',music?music.intensity+' / 5':energy?Math.min(5,energy+(up?1:0))+' / 5':'—')
-    put('tension',music?music.tension+' / 5':tension?tension+' / 5':'—')
     put('rhythm',music?music.bpm+' BPM · '+music.chord+' · '+music.mode:profile?(up?'Accented':'Resting')+' · '+Math.round(p.layer*100)+'%':'—')
     put('input',gm ? d.active ? (d.extended?'Rolls + combat':'Public rolls') :
       d.available?'PF2ePlus ready':'Standalone' : 'Table mix')
@@ -79,24 +167,13 @@ export function hud(root,session) {
     q('bar').style.width=(music?Math.max(0,Math.min(100,(clock()-music.start)/music.beat*25)):p.duration?100*p.seconds/p.duration:0)+'%'
     put('next',music?music.parts+(music.parts===1?' part':' parts')+(p.quiet?' · Quiet':''):s.next ? profiles.get(s.next)[0]+' in '+p.remaining+'s' :
       p.quiet?'Table quiet':profile?'2 layers':'')
-    if(!gm && choices.parentElement)choices.remove()
-    if(gm && !choices.parentElement)root.querySelector('dl').before(choices)
-    if(gm){
-      const [cut,place,m]=selectedThemes(s)
-      const legacy=running&&s.v!==3
-      location.disabled=moodSelect.disabled=busy||legacy
-      if(!busy){
-        if(location.value!==String(place))location.value=String(place)
-        if(moodSelect.value!==String(m))moodSelect.value=String(m)
-      }
-      const hint=legacy?'Stop playback to select themes.':
-        running&&music&&music.n<cut?'Changes on bar '+(cut+1):
-        m?'Mood held · Select Auto to follow events.':'Auto follows the score and public events.'
-      if(note.textContent!==hint)note.textContent=hint
-    }
-    if(gm && !controls.parentElement)root.querySelector('[data-hint]').before(controls)
+    renderField(s,music,gm,running,d)
+    if(gm && !controls.parentElement)root.querySelector('.md-now').after(controls)
     if(!gm && controls.parentElement)controls.remove()
-    run.textContent=running?'Stop':'Start'
+    if(run.dataset.playing!==String(running)){
+      run.dataset.playing=String(running)
+      run.innerHTML=running?'<i class="fa-solid fa-stop" aria-hidden="true"></i> Stop':'<i class="fa-solid fa-play" aria-hidden="true"></i> Start'
+    }
     run.disabled=!gm||busy
     quietButton.disabled=!gm||busy||!running||s.v===1
     quietButton.setAttribute('aria-pressed',String(!!quiet))
@@ -114,6 +191,60 @@ export function hud(root,session) {
   }
   location.onchange=act(()=>session.choose('location',Number(location.value)))
   moodSelect.onchange=act(()=>session.choose('mood',Number(moodSelect.value)))
+  activity.onchange=act(()=>session.choose('activity',Number(activity.value)))
+  reset.onclick=act(()=>session.choose('reset',0))
+  react.onclick=act(()=>session.choose('off',Number(react.getAttribute('aria-pressed')==='true')))
+  const baseline=()=>moodState(player.status().state,clock(),true).base
+  const commit=(key,value)=>act(async()=>{
+    try{await session.choose(key,value)}finally{draft=null}
+  })()
+  grid.onpointerdown=e=>{
+    if(!canControl()||busy||sliding||e.button!==0||drag!==null||!grid.classList.contains('md-editable'))return
+    drag=e.pointerId
+    grid.setPointerCapture(drag)
+    grid.focus({preventScroll:true})
+    draft=baseline()
+    draft.splice(0,2,...point(e))
+    update()
+  }
+  grid.onpointermove=e=>{
+    if(e.pointerId!==drag||!draft)return
+    draft.splice(0,2,...point(e))
+    update()
+  }
+  grid.onpointerup=e=>{
+    if(e.pointerId!==drag)return
+    drag=null
+    void commit('map',point(e))
+  }
+  grid.onlostpointercapture=grid.onpointercancel=e=>{
+    if(e.pointerId!==drag)return
+    drag=draft=null
+    update()
+  }
+  grid.onkeydown=e=>{
+    const move={ArrowRight:[1,0],ArrowLeft:[-1,0],ArrowUp:[0,1],ArrowDown:[0,-1]}[e.key]
+    if(!move||!canControl()||busy||drag!==null)return
+    e.preventDefault()
+    e.stopPropagation()
+    const [x,y]=baseline()
+    void commit('map',[clamp(x+move[0]),clamp(y+move[1])])
+  }
+  faders.forEach((field,i)=>{
+    field.oninput=()=>{
+      if(!canControl()||busy)return
+      sliding=true
+      draft=baseline()
+      draft[i+2]=field.valueAsNumber
+      update()
+    }
+    field.onchange=()=>{
+      sliding=false
+      void commit(i?'tension':'danger',field.valueAsNumber)
+    }
+    field.onpointercancel=()=>{sliding=false;draft=null;update()}
+    field.onblur=()=>{if(sliding)field.onpointercancel()}
+  })
   run.onclick=act(async()=>{
     const p=player.status()
     if(!p.state.paused)return session.publish('stop')
