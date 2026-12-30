@@ -1,27 +1,38 @@
 {
   "id": "kars-music-director",
-  "title": "Kars · Music Director",
-  "description": "A synchronized procedural score for Foundry VTT. Set location, activity and mood on a shared 20 × 20 map, start, stop or quiet the ensemble from Playlists. Optional PF2ePlus events influence the music.",
-  "version": "0.1.4",
-  "authors": [
-    {
-      "name": "AlexSerbul",
-      "url": "https://github.com/AlexSerbul"
-    }
-  ],
+  "title": "Kars В· Music Director",
+  "version": "0.2.0",
+  "description": "Synchronized music from a prepared local library. Includes a GM folder uploader and optional PF2ePlus reactions. Audio supplied separately.",
   "compatibility": {
     "minimum": "14",
     "verified": "14",
     "maximum": "14"
   },
+  "authors": [
+    {
+      "name": "AlexSerbul"
+    }
+  ],
   "esmodules": [
     "main.mjs"
   ],
   "styles": [
-    "channel.css"
+    "folder.css"
   ],
+  "relationships": {
+    "conflicts": [
+      {
+        "id": "kars-director",
+        "type": "module"
+      },
+      {
+        "id": "kars-cos-director",
+        "type": "module"
+      }
+    ]
+  },
   "url": "https://github.com/AlexSerbul/Kars_MusicDirector",
-  "manifest": "https://raw.githubusercontent.com/AlexSerbul/Kars_MusicDirector/main/module.json",
-  "download": "https://github.com/AlexSerbul/Kars_MusicDirector/releases/download/v0.1.4/kars-music-director.zip",
-  "bugs": "https://github.com/AlexSerbul/Kars_MusicDirector/issues"
+  "bugs": "https://github.com/AlexSerbul/Kars_MusicDirector/issues",
+  "download": "https://github.com/AlexSerbul/Kars_MusicDirector/releases/download/v0.2.0/kars-music-director.zip",
+  "manifest": "https://raw.githubusercontent.com/AlexSerbul/Kars_MusicDirector/main/module.json"
 }

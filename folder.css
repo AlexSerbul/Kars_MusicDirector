@@ -1,5 +1,3 @@
-.kmd-native{display:none!important}
-.kmd-slot{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable}
 .md-card{--live-color:var(--color-warm-1,#ee9b3a);--edge:var(--color-border,var(--color-cool-4,#49444f));--dim:var(--color-text-secondary,#c6bccb);
   color:var(--color-text-primary,#efe6d8);font:var(--font-size-14,14px)/1.4 var(--font-body,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 .md-card *{box-sizing:border-box}
@@ -37,11 +35,11 @@
  background:linear-gradient(to right,#edfcff26 1px,transparent 1px),linear-gradient(#edfcff26 1px,transparent 1px);background-size:5% 5%;pointer-events:none}
 .md-grid .md-cross{background-size:50% 50%;background-image:linear-gradient(to right,#ffffff66 1px,transparent 1px),linear-gradient(#ffffff66 1px,transparent 1px)}
 .md-grid .md-dot{pointer-events:none;position:absolute;transform:translate(-50%,-50%);width:15px;height:15px;border-radius:50%;border:2px solid #fff;box-shadow:0 0 0 1.5px #111}
-.md-grid [data-live]{width:11px;height:11px;background:var(--live-color);border-color:#17151d;box-shadow:0 0 0 1px #ffedb9,0 0 10px #111}
-.md-grid.md-linked [data-live]{box-shadow:none}
+.md-grid [data-base]{width:11px;height:11px;background:#ffbd45;border-color:#17151d;box-shadow:0 0 0 1px #ffedb9,0 0 10px #111}
+.md-grid.md-linked [data-base]{box-shadow:none}
 .md-card .md-key{justify-content:flex-start;gap:12px;margin:6px 0}
 .md-card .md-key span:nth-child(-n+2)::before{content:"";display:inline-block;width:7px;height:7px;margin-right:5px;border:1.5px solid currentColor;border-radius:50%;vertical-align:baseline}
-.md-card .md-key span:nth-child(2)::before{background:var(--live-color);border-color:var(--live-color)}
+.md-card .md-key span:first-child::before{background:#ffbd45;border-color:#ffbd45}
 .md-card [data-event]{margin-left:auto;color:var(--color-text-accent,var(--live-color))}
 .md-card .md-fader{display:grid;grid-template-columns:4.3em 1fr 3.7em;align-items:center;gap:5px;line-height:24px}
 .md-card .md-fader strong{grid-column:3;text-align:right;font-size:var(--font-size-12,12px);white-space:nowrap}
@@ -60,5 +58,23 @@
 .md-card .md-offset{display:flex;align-items:center;justify-content:space-between;gap:4px;margin-bottom:5px;font-size:var(--font-size-12,12px);white-space:pre-wrap}
 .md-grid .md-arrow{height:2px;background:#ffefc6;transform-origin:0 50%;position:absolute;margin-top:-1px;pointer-events:none;filter:drop-shadow(0 1px 1px #171312)}
 .md-grid .md-arrow::after{content:"";position:absolute;right:1px;top:-3px;width:6px;height:6px;box-sizing:content-box;border-top:2px solid #ffefc6;border-right:2px solid #ffefc6;transform:rotate(45deg)}
-.md-grid [data-live]{transition:left .25s linear,top .25s linear}
-@media(prefers-reduced-motion:reduce){.md-grid [data-live]{transition:none}}
+.md-grid .md-arrow[hidden]{display:none}
+.md-grid.md-bypass :is([data-adjusted],.md-arrow){opacity:.32}
+.md-grid [data-adjusted]{background:#18151dab}
+.md-card .md-auto button{flex:1;white-space:nowrap}
+.md-card [data-choice]{display:block;margin:3px 0;color:var(--dim);text-align:center}
+
+.md-card [data-phrase]{grid-column:1/-1;font-size:12px;line-height:1.4;color:var(--color-warm-1,#ee9b3a);margin-block:3px}
+
+.kmd-folder{flex:0 0 auto;min-height:0;margin:3px 0;overflow:hidden;color:var(--color-text-primary,inherit)}
+.kmd-folder>summary{display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 9px;cursor:pointer;background:var(--color-cool-5,#302831);color:var(--color-light-2,#eee);border:1px solid var(--color-border,#524953);border-radius:3px;font-family:var(--font-h1,inherit)}
+.kmd-folder>summary span{flex:1}
+.kmd-folder[open]>summary i:last-child{transform:rotate(90deg)}
+.kmd-folder>summary:hover{color:white;text-shadow:0 0 6px var(--color-shadow-primary,orange)}
+.kmd-folder .kmd-body{max-height:min(46vh,510px);overflow-y:auto;overscroll-behavior:contain}
+.kmd-folder .md-card header strong{font-size:14px}
+.kmd-folder .md-card button{min-height:24px}
+
+.kmd-folder [data-mood]:empty + [data-tone]::before{content:none}
+
+.kmd-folder .kmd-body>p{padding:6px 10px;overflow-wrap:anywhere}

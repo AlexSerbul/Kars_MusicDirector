@@ -1,50 +1,29 @@
-# Kars · Music Director
+# Kars Music Director 0.2.0
 
-**Foundry VTT 14 · 0.1.4**
+Foundry VTT 14. The active GM controls synchronized music from a collapsible folder in Playlists. Native playlists remain available. This release replaces procedural playback with prepared recordings. No recordings are included. Have a prepared library available before updating.
 
-Music Director writes a shared instrumental score as you play. Each browser plays the same notes from a [shared instrument bank](SAMPLES.md). No external music service is needed.
+[Foundry manifest](https://github.com/AlexSerbul/Kars_MusicDirector/releases/latest/download/module.json)
 
-## Install
+1. Enable Music Director. For scene and encounter signals, enable [Kars PF2e Plus 0.1.14 or newer](https://github.com/AlexSerbul/Kars_PF2ePlus/releases/latest/download/module.json).
+2. As the active GM, open Configure Settings → Kars · Music Director → Upload Music Folder. Choose a local folder containing library.json and Tracks. Stems are optional. Confirm the size and destination, then upload. Keep the dialog open until it finishes. The directory becomes accessible to users of the server. Only use audio you can share with your table.
+3. If the folder is already under Foundry User Data, select its root in Music Library instead. The server picker and upload both set one world library. Changing libraries stops playback. Keep media outside the module folder to preserve it through updates.
+4. Open Playlists → Music Director and press Start. Listeners might need to click once to enable browser audio. Use Reduce Music Director downloads on slower connections for synchronized crossfades.
+5. Leave Location on Auto to follow recognized public scene navigation labels. The GM can choose a location manually and adjust the automatic mood with offsets. Brief public moments shape the mix. Blind input remains local to the GM.
 
-In Foundry Setup, open **Add-on Modules → Install Module**. Paste this address into **Manifest URL** and click **Install**.
+## Library format
 
-```text
-https://raw.githubusercontent.com/AlexSerbul/Kars_MusicDirector/main/module.json
-```
+Use UTF-8 library.json with numbered Tracks/1.mp3 and Tracks/2.mp3, continuing in order. Durations are actual seconds. Each recording must be at least 45 seconds. Axes represent energy, tone, danger and tension from 1 to 20. Activities list preferred track IDs for Auto, Exploration, Social, Stealth, Chase, Combat and Ceremony.
 
-Enable **Kars · Music Director** in the world's **Manage Modules** dialog. Try a test world first. Music Director replaces the native playlist list in the Playlists tab while enabled. It preserves playlist data and the global audio controls. Stop any existing playlist music to avoid overlapping audio. Disabling the module restores the native list.
+~~~json
+{
+  "schema": 1, "id": "adventure", "version": "1.0.0", "title": "Adventure",
+  "tracks": [
+    {"id": 1, "title": "Trail", "duration": 120, "axes": [5, 10, 4, 6]},
+    {"id": 2, "title": "Ambush", "duration": 160, "axes": [17, 7, 15, 17]}
+  ],
+  "activities": [[], [1], [1], [], [], [2], []]
+}
+~~~
 
-## Listen together
+Simple libraries crossfade. Instrument transitions require matching analysis and separated layers prepared offline. Selecting a plain MP3 folder without an index does not generate an analysis. The uploader sends indexed files in batches, verifies existing sizes on resume and writes the manifest last. Increment the library version when replacing media. Back up libraries independently of module updates.
 
-Only the connected active GM has controls. Other listeners see a read-only status display. Browsers join a running score on the table clock when the world opens. If browser autoplay is blocked, click anywhere in Foundry to unlock local audio. Foundry’s global mute and playlist volume remain in effect.
-
-Start and Stop fade across the table over 3.5 seconds. Start during a fade-out continues the same piece. Quiet eases the arrangement toward a solo over 12 seconds and gradually lowers the level. Press Quiet again to restore the arrangement and volume. After ten minutes of inactive exploration the score rests on a solo. Releasing Quiet restarts that timer. Each phrase can use a different number of parts.
-
-## Choose a theme
-
-In **Playlists → Music Director**, the active GM can select **Location**, **Mood preset** and **Activity** independently, before pressing Start or during playback. These choices are shared musical descriptions visible to listeners. Pick a location that is safe to reveal.
-
-- **Location** selects the instruments and musical setting. Choose Riverside, Moonwood, High pass, Dance hall, Old chapel, Caravan road, Sunken halls, Winter court, Harbor, Tavern, Market, Wilderness or Dungeon. Auto uses the piece’s original setting. The module does not inspect scene or creature data.
-- **Activity** changes phrasing and instrumentation for exploration, social scenes, stealth, chases, combat and ceremonies.
-- **Auto** is the hollow point. Drag toward the adjustment you want. The arrow shows the offset, and the filled **Playing** point follows gradually. The map covers Energy from 1 (still) to 20 (frenzy) and Tone from 1 (despair) to 20 (joy). Arrow keys adjust the offset by one step.
-- **Danger** and **Tension** use signed sliders. Zero follows Auto. A positive value adds to the automatic value, and a negative one subtracts. All four offsets stay in effect when combat starts, changes or ends. Each live value stays within 1–20. If an offset exceeds an edge, its full value still applies when Auto moves back.
-- **Mood preset** sets the four offsets relative to the current location at rest. **Center** or Home clears the two map offsets. **Reset** clears all four. Manual changes ease over 2.4–8 seconds according to distance. The arrangement adapts at bar boundaries, with larger tempo changes spread over several bars.
-- **Events on** lets eligible events adjust the automatic mix. **Events off** retains your manual adjustments over the resting score. Quiet applies to the combined score. Pressing Start while Stop is still being saved queues a restart. It reverses the fade if the score is still active when the update lands.
-
-Update all clients together and reload the world before testing. The expanded sample bank downloads once per fresh browser cache. Existing published scores may sound different after the update.
-
-## Optional PF2ePlus integration
-
-Standalone play works without PF2ePlus. With [Kars PF2ePlus](https://github.com/AlexSerbul/Kars_PF2ePlus) 0.1.10, eligible public rolls add accents. Three in 12 seconds can build suspense. Automatic combat transitions and blind-roll responses require PF2ePlus 0.1.11 or a compatible extended event API.
-
-PF2ePlus 0.1.12 adds a current difficulty reading for eligible public encounters, including when starting playback mid-fight. Participant changes such as reinforcements and defeats can change the music. A public unrated encounter uses a generic combat response. Mixed or hidden rosters suppress difficulty, and a cleared reading restores the baseline without implying a victory. The 0.1.11 bridge provides only new public start and end transitions. The shared timeline uses musical values and never includes actor names, HP, XP or tier labels. Listeners can still infer relative difficulty from the music and displayed changes.
-
-With the optional PF2ePlus moment extension, a substantial public hit, healing, a visible critical check or a public recovery check adds a short musical accent. The automatic point shifts for up to 8.5 seconds, then returns to the underlying encounter. Your offsets remain in place. A recovery check builds tension without announcing a result. Critical checks share one accent with their roll. Older versions keep the events they support.
-
-When the extension is present, blind rolls can influence the strength of a later public accent for 30 seconds. They do not trigger an immediate shared update. Musical changes can indirectly suggest activity. The shared setting contains playback parameters, with no roll results or participant identities.
-
-## Test notes
-
-Instrument balance and phrase transitions are still being tuned. The HUD should report **Samples** after playback starts. If the bank cannot load, synthesis provides backup audio. Browser timing tests used simulated clients. Separate computers, physical speaker latency and live-world behavior still need testing.
-
-For [feedback](https://github.com/AlexSerbul/Kars_MusicDirector/issues), please include the Foundry and browser versions, module versions, and when the issue occurred. Leave out private world and roll data.
